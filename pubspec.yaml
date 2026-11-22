@@ -30,6 +30,7 @@ dependencies:
   record: ^7.0.0
   flutter_tts: ^4.2.5
   permission_handler: ^12.0.1
+  sherpa_onnx: ^2.0.2
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
 
@@ -45,6 +46,14 @@ dev_dependencies:
 dependency_overrides:
   whisper_ggml:
     path: third_party/whisper_ggml
+  # SeeRuta patch: same sherpa 2.0.2 library, but without its own
+  # libonnxruntime.so and with the c-api linked to the ONNX Runtime that
+  # flutter_onnxruntime already ships. Two different ONNX Runtime builds under
+  # one file name make the app crash at startup (flutter_onnxruntime loads its
+  # runtime before the first frame). Rationale and reproducer:
+  # third_party/sherpa_onnx_android_arm64/README.md
+  sherpa_onnx_android_arm64:
+    path: third_party/sherpa_onnx_android_arm64
 
 flutter:
   uses-material-design: true
@@ -56,6 +65,11 @@ flutter:
     - assets/data/cebu_route_landmarks.json
     - assets/models/
     - assets/models/whisper/ggml-tiny-q5_1.bin
+    - assets/models/kws/keywords.txt
+    - assets/models/kws/tokens.txt
+    - assets/models/kws/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx
+    - assets/models/kws/decoder-epoch-13-avg-2-chunk-16-left-64.onnx
+    - assets/models/kws/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx
     - assets/glyphs/NotoSansRegular/
     - assets/glyphs/NotoSansMedium/
     - assets/glyphs/NotoSansItalic/

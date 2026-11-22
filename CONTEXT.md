@@ -1,6 +1,10 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-22 (design libraries moved out of the SDK: every app
+Last updated: 2026-11-22 (wake word "SeeRuta" re-added: the first attempt
+crashed at launch because sherpa's bundled ONNX Runtime replaced the one
+flutter_onnxruntime loads at startup; the arm64 sherpa libs are now vendored
+against the app's runtime — see the wake word section at the end. Before that:
+design libraries moved out of the SDK: every app
 import of `package:flutter/material.dart` now uses
 `package:material_ui/material_ui.dart` (`cupertino_ui` for the Cupertino
 usage in `demo_gallery.dart`), with `MaterialUiCompatibilityBridge` in
@@ -1532,3 +1536,57 @@ Supersedes the "pages are never rebuilt" bullet above.
   3.44 Material copy, so small visual differences are possible), and the
   analyze result on Flutter 3.50.1 itself — that only gets proven by the next
   CI run.
+
+## Wake word "SeeRuta" (2026-11-22, second attempt — startup crash fixed)
+
+- Feature: saying **"SeeRuta"** while the app is open speaks "Listening" and
+  opens the normal one-shot Assistant capture. It is opt-in through
+  Settings > Accessibility ("Wake word “SeeRuta”", disabled until the
+  Assistant is on), persisted under `seeRutaWakeWordEnabled`. Turning it on
+  requests the microphone permission; a refusal rolls the toggle back. It is
+  foreground-only, pauses while the Assistant records and while the app is in
+  the background, and retries the stream twice if Android closes it.
+- Engine: `sherpa_onnx` 2.0.2 streaming `KeywordSpotter` (3M zipformer,
+  int8, one thread) fed by `record` at 16 kHz PCM16. Model assets in
+  `assets/models/kws/` (5.3 MB) are the bilingual Chinese/English KWS export,
+  because its English keywords are phonemes (`S IY1 R UW1 T AH0 @SeeRuta`)
+  and can spell an invented word; the English-only GigaSpeech export missed
+  it in testing. Real-audio checks (Linux sherpa libs, same assets) detected
+  "SeeRuta"/"See Ruta" and a control keyword, with no hits over 23 s of
+  unrelated speech.
+- **Why the first attempt did not open (root cause, verified 2026-11-22):**
+  `flutter_onnxruntime` (PP-OCR) loads its runtime in
+  `onAttachedToEngine`, before the first frame, and its
+  `libonnxruntime4j_jni.so` needs `OrtGetApiBase@VERS_1.28.0`. sherpa's AAR
+  ships a *second* `libonnxruntime.so` whose symbols are `@VERS_1.28.2`.
+  `pickFirsts` chose sherpa's copy (22,249,552 B in the beta APK
+  `build-beta-0b95ac3`, while the working APK ships the 28,637,280 B Maven
+  runtime), so the JNI could not resolve its symbols and the process died
+  before the splash. CI had built both APKs successfully; only the installed
+  app failed.
+- Fix: the arm64 sherpa native package is now vendored as
+  `third_party/sherpa_onnx_android_arm64/` and selected through
+  `dependency_overrides`. It contains `libsherpa-onnx-c-api.so` +
+  `libsherpa-onnx-cxx-api.so` and **no ONNX Runtime**; the c-api's single
+  `VERS_1.28.2` reference was patched to `VERS_1.28.0` so it loads the app's
+  existing ONNX Runtime 1.28.0. sherpa calls `GetApi(26)` and that runtime
+  accepts versions 1–28, so it is a supported combination. Details and the
+  reproducer are in that directory's `README.md`. After this there is exactly
+  one `libonnxruntime.so` in an arm64 build; `packaging.jniLibs.pickFirsts`
+  stays only for universal APKs, whose 32-bit/x86 sherpa packages still carry
+  their own runtime.
+- Dart: `lib/services/wake_word_service.dart` (singleton; `enable`/`disable`/
+  `pause`, `start`/`suspend`/`resume`, nested `hold`/`release` for the mic,
+  lifecycle observer, start-generation guard, model copied to
+  app-support `wake_word/`) and `lib/services/wake_word_audio.dart`
+  (PCM16 → float32, odd-byte framer). Home wires `onWake`,
+  `_startListening(announce: true)` and re-arms only after the spoken
+  response. Native work happens only on enable/restore, never during startup,
+  and every failure path is caught and reported as `WakeWordState.unavailable`.
+- Checks: `flutter analyze` = **No issues found**; `flutter test` =
+  **111/111 pass** (includes the app boot test, the PCM/framer tests and the
+  asset/keyword tests). NOT device-verified: real-voice detection, the
+  permission dialog, battery, and the APK build itself. The native proof is
+  static: the APK's single `libonnxruntime.so` exports `VERS_1.28.0`, the OCR
+  JNI and the patched c-api both ask for `VERS_1.28.0`. If the next APK still
+  fails to launch, read `adb logcat | grep -i "onnxruntime\|sherpa"` first.

@@ -32,6 +32,18 @@ android {
         versionName = flutter.versionName
     }
 
+    // `flutter_onnxruntime` (OCR) and the pub.dev `sherpa_onnx` ABI packages
+    // (32-bit/x86 only; arm64 uses third_party/sherpa_onnx_android_arm64, which
+    // ships no runtime) each contain a `libonnxruntime.so`. Flutter's beta and
+    // stable workflows build arm64-v8a only, where there is now exactly one
+    // copy, so this only matters for a universal APK. Keep one copy per ABI
+    // instead of failing the native-lib merge on the duplicate path.
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libonnxruntime.so"
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (hasReleaseSigning) {
