@@ -127,7 +127,9 @@ class _SettingsPageState extends State<SettingsPage> {
         'Wake word on. Say SeeRuta to open the microphone.',
       WakeWordState.permissionDenied =>
         'Microphone permission is needed for the wake word.',
-      _ => 'The wake word could not start on this device.',
+      _ => WakeWordService.instance.lastError != null
+          ? 'The wake word could not start: ${WakeWordService.instance.lastError}'
+          : 'The wake word could not start on this device.',
     };
     _showMessage(message);
 
@@ -136,7 +138,11 @@ class _SettingsPageState extends State<SettingsPage> {
     // Assistant on its own. Do not put the wake phrase in the spoken
     // confirmation for the same reason.
     await WakeWordService.instance.suspend();
-    await tts?.speak(listening ? 'Wake word on' : message);
+    await tts?.speak(
+      listening
+          ? 'Wake word on'
+          : 'The wake word could not start on this device',
+    );
     if (listening) await WakeWordService.instance.resume();
   }
 

@@ -1,9 +1,13 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-22 (wake word "SeeRuta" re-added: the first attempt
-crashed at launch because sherpa's bundled ONNX Runtime replaced the one
-flutter_onnxruntime loads at startup; the arm64 sherpa libs are now vendored
-against the app's runtime — see the wake word section at the end. Before that:
+Last updated: 2026-11-22 (wake word "SeeRuta" activation fix: the arm64
+`libsherpa-onnx-c-api.so` `.gnu.version_r` `vna_hash` was patched to `0x027bfe80`
+(`elf_hash("VERS_1.28.0")`) so Android Bionic's linker resolves `OrtGetApiBase`
+against `libonnxruntime.so` 1.28.0 on dlopen; previously `vna_hash` remained
+`0x027bfe82` causing 'The wake word could not start on this device'. Before that:
+the first attempt crashed at launch because sherpa's bundled ONNX Runtime
+replaced the one flutter_onnxruntime loads at startup; the arm64 sherpa libs are
+vendored against the app's runtime — see the wake word section at the end. Before that:
 design libraries moved out of the SDK: every app
 import of `package:flutter/material.dart` now uses
 `package:material_ui/material_ui.dart` (`cupertino_ui` for the Cupertino
@@ -1590,3 +1594,25 @@ Supersedes the "pages are never rebuilt" bullet above.
   static: the APK's single `libonnxruntime.so` exports `VERS_1.28.0`, the OCR
   JNI and the patched c-api both ask for `VERS_1.28.0`. If the next APK still
   fails to launch, read `adb logcat | grep -i "onnxruntime\|sherpa"` first.
+
+## Wake word activation fix (2026-11-22 — ELF vna_hash patch for Bionic linker)
+
+- User report: The app launches, but whenever the wake word is turned on in
+  Settings > Accessibility, it says: "The wake word could not start on this device".
+- Root cause: In `third_party/sherpa_onnx_android_arm64/.../libsherpa-onnx-c-api.so`,
+  the previous pass changed `VERS_1.28.2` to `VERS_1.28.0` in `.dynstr`, but in
+  the `.gnu.version_r` section (offset `0x2470`), the 32-bit `vna_hash` remained
+  `0x027bfe82` (`elf_hash("VERS_1.28.2")`). Android Bionic dynamic linker
+  (`linker.cpp`) matches required versions against exported versions
+  (`libonnxruntime.so`'s `VERS_1.28.0` with `vd_hash` `0x027bfe80`) by comparing
+  `vernaux->vna_hash == verdef->vd_hash`. Because the hash mismatched, Bionic
+  rejected binding `OrtGetApiBase` and `dlopen` failed with a symbol lookup error
+  when `sherpa.initBindings()` ran.
+- Fix:
+  1. Patched `vna_hash` at `0x2470` from `0x027bfe82` (`82 fe 7b 02`) to
+     `0x027bfe80` (`80 fe 7b 02`). `readelf -V` verifies clean parsing.
+  2. In `lib/services/wake_word_service.dart`, explicitly preloads
+     `libonnxruntime.so` on Android before calling `sherpa.initBindings()`, and
+     captures `lastError` on any failure.
+  3. In `lib/pages/settings_page.dart`, displays `WakeWordService.instance.lastError`
+     in the SnackBar if startup fails so diagnostic details are never swallowed.

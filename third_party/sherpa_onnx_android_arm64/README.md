@@ -30,8 +30,12 @@ showing its splash.
    Runtime, from `flutter_onnxruntime`'s Maven dependency.
 2. `libsherpa-onnx-c-api.so` was patched so its one versioned reference
    resolves against that runtime: the single `VERS_1.28.2` string in
-   `.dynstr` became `VERS_1.28.0` (same length; no offsets change). The
-   library still asks for the C API with `GetApi(26)`, and ONNX Runtime
+   `.dynstr` became `VERS_1.28.0` (same length; no offsets change), and the
+   corresponding `vna_hash` in the `.gnu.version_r` section at offset
+   `0x2470` was updated from `0x027bfe82` (`elf_hash("VERS_1.28.2")`) to
+   `0x027bfe80` (`elf_hash("VERS_1.28.0")`). Without the hash patch, Android
+   Bionic's dynamic linker rejects binding `OrtGetApiBase` and `dlopen` fails.
+   The library still asks for the C API with `GetApi(26)`, and ONNX Runtime
    1.28.0 accepts versions 1–28, so the call succeeds.
 3. `libsherpa-onnx-cxx-api.so` is unchanged. It only links against
    `libsherpa-onnx-c-api.so`; it has no direct ONNX Runtime symbol imports.
@@ -42,9 +46,16 @@ modified. To reproduce the patch:
 ```sh
 python3 - <<'EOF'
 p = "android/src/main/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so"
-data = open(p, "rb").read()
+data = bytearray(open(p, "rb").read())
 assert data.count(b"VERS_1.28.2") == 1
-open(p, "wb").write(data.replace(b"VERS_1.28.2", b"VERS_1.28.0"))
+data = data.replace(b"VERS_1.28.2", b"VERS_1.28.0")
+old_hash = bytes.fromhex("82fe7b02") # elf_hash("VERS_1.28.2")
+new_hash = bytes.fromhex("80fe7b02") # elf_hash("VERS_1.28.0")
+assert data.count(old_hash) == 1
+idx = data.find(old_hash)
+assert idx == 0x2470
+data[idx:idx+4] = new_hash
+open(p, "wb").write(data)
 EOF
 ```
 

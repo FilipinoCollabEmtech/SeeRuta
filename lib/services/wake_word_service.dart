@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -98,6 +99,9 @@ class WakeWordService with WidgetsBindingObserver {
     WakeWordState.off,
   );
 
+  /// Last error message if starting or model preparation failed.
+  String? lastError;
+
   /// Called once per detection, after the mic has been released. The Home page
   /// speaks "Listening" and starts the Assistant here.
   Future<void> Function()? onWake;
@@ -188,6 +192,7 @@ class WakeWordService with WidgetsBindingObserver {
   /// choice.
   Future<void> disable() async {
     enabled.value = false;
+    lastError = null;
     _holds = 0;
     await _setPref(false);
     _restartTimer?.cancel();
@@ -264,6 +269,7 @@ class WakeWordService with WidgetsBindingObserver {
       _wakeFired = false;
       _restartCount = 0;
       _running = true;
+      lastError = null;
       _audioSub = audio.listen(
         _onAudioChunk,
         onError: (Object error, StackTrace stackTrace) {
@@ -280,6 +286,7 @@ class WakeWordService with WidgetsBindingObserver {
       state.value = WakeWordState.listening;
       return true;
     } catch (error, stackTrace) {
+      lastError = error.toString();
       debugPrint('Wake word start failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       await _stop();
@@ -459,6 +466,13 @@ class WakeWordService with WidgetsBindingObserver {
       }
 
       if (!_bindingsReady) {
+        if (Platform.isAndroid) {
+          try {
+            DynamicLibrary.open('libonnxruntime.so');
+          } catch (e) {
+            debugPrint('libonnxruntime preload note: $e');
+          }
+        }
         sherpa.initBindings();
         _bindingsReady = true;
       }
@@ -486,6 +500,7 @@ class WakeWordService with WidgetsBindingObserver {
       );
       return true;
     } catch (error, stackTrace) {
+      lastError = error.toString();
       debugPrint('Wake word model failed to load: $error');
       debugPrintStack(stackTrace: stackTrace);
       state.value = WakeWordState.unavailable;
