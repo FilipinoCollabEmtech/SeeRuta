@@ -1,6 +1,9 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-22 (wake word "SeeRuta" activation fix: the arm64
+Last updated: 2026-11-26 (wake word "SeeRuta" tuned for noisy areas: the
+keyword spotter now decodes 8 active paths instead of 4, measured to detect the
+word through pink/babble noise; see the tuning section at the end. Before that:
+wake word activation fix: the arm64
 `libsherpa-onnx-c-api.so` `.gnu.version_r` `vna_hash` was patched to `0x027bfe80`
 (`elf_hash("VERS_1.28.0")`) so Android Bionic's linker resolves `OrtGetApiBase`
 against `libonnxruntime.so` 1.28.0 on dlopen; previously `vna_hash` remained
@@ -1543,8 +1546,10 @@ Supersedes the "pages are never rebuilt" bullet above.
 
 ## Wake word "SeeRuta" (2026-11-22, second attempt — startup crash fixed)
 
-- Feature: saying **"SeeRuta"** while the app is open speaks "Listening" and
-  opens the normal one-shot Assistant capture. It is opt-in through
+- Feature: saying **"SeeRuta"** while the app is open buzzes the phone and
+  opens the normal one-shot Assistant capture. The cue is a vibration, not
+  speech: a spoken "Listening" started too late to feel like a reply and
+  talked over the beginning of the command. It is opt-in through
   Settings > Accessibility ("Wake word “SeeRuta”", disabled until the
   Assistant is on), persisted under `seeRutaWakeWordEnabled`. Turning it on
   requests the microphone permission; a refusal rolls the toggle back. It is
@@ -1583,9 +1588,11 @@ Supersedes the "pages are never rebuilt" bullet above.
   `pause`, `start`/`suspend`/`resume`, nested `hold`/`release` for the mic,
   lifecycle observer, start-generation guard, model copied to
   app-support `wake_word/`) and `lib/services/wake_word_audio.dart`
-  (PCM16 → float32, odd-byte framer). Home wires `onWake`,
-  `_startListening(announce: true)` and re-arms only after the spoken
-  response. Native work happens only on enable/restore, never during startup,
+  (PCM16 → float32, odd-byte framer). Home wires `onWake`, buzzes with
+  `HapticFeedback.vibrate()` (no VIBRATE permission needed; it is a system
+  haptic, so it stays silent if the user turned touch haptics off) and calls
+  `_startListening(fromWake: true)`, which skips the tap haptic and the
+  SnackBar and re-arms only after the spoken response. Native work happens only on enable/restore, never during startup,
   and every failure path is caught and reported as `WakeWordState.unavailable`.
 - Checks: `flutter analyze` = **No issues found**; `flutter test` =
   **111/111 pass** (includes the app boot test, the PCM/framer tests and the
@@ -1616,3 +1623,40 @@ Supersedes the "pages are never rebuilt" bullet above.
      captures `lastError` on any failure.
   3. In `lib/pages/settings_page.dart`, displays `WakeWordService.instance.lastError`
      in the SnackBar if startup fails so diagnostic details are never swallowed.
+
+## Wake word in noisy areas (2026-11-26)
+
+- Request: make sure "SeeRuta" is still detected in noisy places (jeepney,
+  market, street). Tuned by measurement rather than guesswork.
+- Method: offline sweep with sherpa-onnx 2.0.3 on Linux, loading the app's own
+  five assets from `assets/models/kws/` and `keywords.txt` unchanged. Corpus:
+  10 synthesised positives (espeak-ng, 8 voices, 145–185 wpm, with leading and
+  trailing silence), 9 near-miss phrases ("see the root", "sea ruta", "seat
+  ruta", "c ruta", "see rutabaga", ...), 8 ordinary sentences ("see the
+  route", "navigate to colon street", "where is the nearest terminal", two
+  Bisaya lines, ...), pink and babble noise at 20/10/5/0 dB SNR, and 8
+  noise-only clips of 20 s. 183 clips per configuration, 15 configurations.
+  Harness kept outside the repo in `~/.cache/kwseval` (`gen.py`, `gen2.py`,
+  `eval4.py`); logs `final.log`, `mid.log`.
+- Result: the lever is decoder breadth, not the keyword boost.
+  `maxActivePaths: 8` (was the sherpa/Dart default of 4) raised detections from
+  8/10 to 10/10 clean, 5/10 to 10/10 at 20 dB pink, 4/10 to 7/10 at 10 dB pink,
+  and 7/10 to 8/10 at 10 dB babble, with the two lowest-SNR pink columns also
+  up (3/10 to 5/10 at 5 dB, 3/10 to 7/10 at 0 dB). `keywordsScore` 1.5/2.0/3.0,
+  a threshold of 0.22/0.20, three phoneme variants and `numTrailingBlanks: 2`
+  each either lost detections or started waking on "see the root"/"seat ruta"
+  in silence, and a score of 3 dropped clean detections to 6/10.
+  No ordinary sentence and no noise-only clip ever fired at any setting; the
+  extra wake with 8 paths was "sea ruta", i.e. the wake word itself.
+- Change: one line, `maxActivePaths: 8` in the `KeywordSpotterConfig` in
+  `lib/services/wake_word_service.dart`; `keywords.txt`, `keywordsScore`
+  (1.0), `keywordsThreshold` (0.25) and `numTrailingBlanks` (1) stay at their
+  defaults so there is one knob to revisit. `assets/models/kws/README.md` now
+  carries the measured table and the caveat.
+- Checks after the change: `flutter analyze` = **No issues found** (61 s);
+  `flutter test test/wake_word_assets_test.dart test/wake_word_audio_test.dart
+  test/widget_test.dart` = **8/8 pass** (assets/keyword lines intact, app still
+  boots). Still NOT device verified: real voice, a real jeepney, battery with
+  8 paths, and the APK.
+  Synthetic clips make the numbers relative, so the phone test is the only
+  proof of the improvement.

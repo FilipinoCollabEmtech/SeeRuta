@@ -103,7 +103,7 @@ class WakeWordService with WidgetsBindingObserver {
   String? lastError;
 
   /// Called once per detection, after the mic has been released. The Home page
-  /// speaks "Listening" and starts the Assistant here.
+  /// buzzes the phone and opens the Assistant capture here.
   Future<void> Function()? onWake;
 
   final AudioRecorder _recorder = AudioRecorder();
@@ -496,6 +496,14 @@ class WakeWordService with WidgetsBindingObserver {
             debug: false,
           ),
           keywordsFile: '${dir.path}/keywords.txt',
+          // Decoding breadth, not the keyword boost, is what keeps "SeeRuta"
+          // alive in noise. With the default 4 paths the keyword hypothesis
+          // gets pruned as soon as noise pulls the decoder elsewhere. Measured
+          // on synthetic speech + noise (see assets/models/kws/README.md):
+          // 8 paths takes 20 dB pink noise from 5/10 to 10/10 and 10 dB from
+          // 4/10 to 7/10, while a keywordsScore boost or a lower threshold
+          // either lost ground or woke on near-miss phrases like "see the root".
+          maxActivePaths: 8,
         ),
       );
       return true;

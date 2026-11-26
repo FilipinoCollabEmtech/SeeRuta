@@ -294,9 +294,10 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  /// Opens the Assistant mic. [announce] is set when the wake word triggered
-  /// it: the user gets a spoken "Listening" before the capture starts.
-  Future<void> _startListening({bool announce = false}) async {
+  /// Opens the Assistant mic. [fromWake] is set when the wake word triggered
+  /// it: the buzz that confirms "SeeRuta" was heard already played, so the
+  /// tap feedback is skipped and nothing is spoken over the user's command.
+  Future<void> _startListening({bool fromWake = false}) async {
     if (_assistantBusy || _listening) return;
     setState(() => _assistantBusy = true);
     // The wake word holds the microphone while armed, and two `record`
@@ -309,14 +310,6 @@ class _HomePageState extends State<HomePage>
         _assistantRespond('Assistant files failed to load.');
         return;
       }
-      if (announce) {
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(const SnackBar(content: Text('Listening')));
-        }
-        await assistant.speak('Listening');
-      }
       // Auto-stop ends capture when the user stops talking, so no second
       // tap is needed; the button stays available to stop early.
       if (!await assistant.startCapture(onAutoStop: _stopListening)) {
@@ -326,7 +319,7 @@ class _HomePageState extends State<HomePage>
         );
         return;
       }
-      HapticFeedback.mediumImpact();
+      if (!fromWake) HapticFeedback.mediumImpact();
       if (mounted) setState(() => _listening = true);
       _captureTimer = Timer(AssistantService.maxCapture, _stopListening);
       started = true;
@@ -340,15 +333,18 @@ class _HomePageState extends State<HomePage>
     }
   }
 
-  /// The spotter heard "SeeRuta". It has already released the mic; greet the
-  /// user out loud and start the Assistant capture.
+  /// The spotter heard "SeeRuta". It has already released the mic. The only
+  /// confirmation is a vibration: a spoken "Listening" arrives too late to
+  /// feel like a reply, and speech would mask the start of the command.
   Future<void> _onWakeWord() async {
     if (!mounted || !_assistantEnabled || _assistantBusy || _listening) {
       unawaited(WakeWordService.instance.resume());
       return;
     }
-    HapticFeedback.mediumImpact();
-    await _startListening(announce: true);
+    // `vibrate` is the long buzz on Android: clearly felt, and it fires
+    // before the Assistant's files load, so the user knows instantly.
+    unawaited(HapticFeedback.vibrate());
+    await _startListening(fromWake: true);
   }
 
   Future<void> _holdWakeMic() async {
