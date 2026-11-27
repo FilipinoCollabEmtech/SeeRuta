@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Wake-word cue: a real double buzz from the vibrator, so it is felt
+         even when system touch haptics are off. Normal permission, granted
+         at install. -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <application
         android:label="SeeRuta"
         android:name="${applicationName}"

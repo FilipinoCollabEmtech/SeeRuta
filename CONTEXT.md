@@ -1602,8 +1602,9 @@ Supersedes the "pages are never rebuilt" bullet above.
   lifecycle observer, start-generation guard, model copied to
   app-support `wake_word/`) and `lib/services/wake_word_audio.dart`
   (PCM16 → float32, odd-byte framer). Home wires `onWake`, buzzes with
-  `HapticFeedback.vibrate()` (no VIBRATE permission needed; it is a system
-  haptic, so it stays silent if the user turned touch haptics off) and calls
+  `Haptics.wakeWordHeard()` (a real vibrator double pulse since 2026-11-27;
+  it used to be `HapticFeedback.vibrate()`, a ~30 ms system touch tick that
+  is muted when touch haptics are off) and calls
   `_startListening(fromWake: true)`, which skips the tap haptic and the
   SnackBar and re-arms only after the spoken response. Native work happens only on enable/restore, never during startup,
   and every failure path is caught and reported as `WakeWordState.unavailable`.
@@ -1824,10 +1825,22 @@ Supersedes the "pages are never rebuilt" bullet above.
   in memory only — the Clear button empties it and resets the counters). The
   snapshot is republished when `state`/`enabled` change, on each log line and
   ~10x/s from the audio peak, so nothing has to poll.
-- Checks: `flutter analyze` = **No issues found** (43.2 s); `flutter test` =
-  **125/125 pass** after the final edits (including the Admin card). Offline
-  spotter re-check with the 4-line keyword file (same clips and shipped
-  config): 10/10 clean, 8/10 pink 10 dB, 9/10 babble 10 dB, 0/54 false wakes.
+- Wake word cue is a real vibration (2026-11-27, latest): `Haptics`
+  (`lib/services/haptics.dart`, called from `_onWakeWord`) fires a double
+  pulse `[0, 110, 90, 150]` through the `vibration` package (3.2.1) and the
+  vibrator, so it is felt with system touch haptics off, which silenced the
+  old `HapticFeedback.vibrate()`. `AndroidManifest.xml` gains the normal
+  `android.permission.VIBRATE` (granted at install, no prompt). Where the
+  plugin is missing (desktop, no vibrator, platform error) it falls back to
+  `HapticFeedback.vibrate()`. The buzz still fires before the Assistant's
+  files load, so the word is acknowledged while the user is deciding to talk.
+- Checks: `flutter analyze` = **No issues found**; `flutter test` =
+  **126/126 pass** after the final edits (Admin card + vibration, including
+  the new `test/haptics_test.dart`, which proves the cue falls back to the
+  system haptic instead of throwing when the plugin is absent; `pubspec` now
+  pulls `vibration` 3.2.1). Offline spotter re-check with the 4-line
+  keyword file (same clips and shipped config): 10/10 clean, 8/10 pink
+  10 dB, 9/10 babble 10 dB, 0/54 false wakes.
 - NOT device-verified: the real voice, the source that the user's phone ends up
   choosing (Settings shows it), false wakes from the extra pronunciation
   lines, and the APK. If the word is still missed, read Settings first:

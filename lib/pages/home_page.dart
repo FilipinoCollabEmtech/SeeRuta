@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/assistant_command_parser.dart';
 import '../services/assistant_service.dart';
+import '../services/haptics.dart';
 import '../services/route_focus.dart';
 import '../services/route_planner.dart';
 import '../services/wake_word_service.dart';
@@ -337,8 +338,8 @@ class _HomePageState extends State<HomePage>
   }
 
   /// Opens the Assistant mic. [fromWake] is set when the wake word triggered
-  /// it: the buzz that confirms "SeeRuta" was heard already played, so the
-  /// tap feedback is skipped and nothing is spoken over the user's command.
+  /// it: the double buzz that confirms "SeeRuta" was heard already played, so
+  /// the tap feedback is skipped and nothing is spoken over the command.
   Future<void> _startListening({bool fromWake = false}) async {
     if (_assistantBusy || _listening) return;
     setState(() => _assistantBusy = true);
@@ -383,9 +384,9 @@ class _HomePageState extends State<HomePage>
       unawaited(WakeWordService.instance.resume());
       return;
     }
-    // `vibrate` is the long buzz on Android: clearly felt, and it fires
-    // before the Assistant's files load, so the user knows instantly.
-    unawaited(HapticFeedback.vibrate());
+    // A real double buzz from the vibrator (see [Haptics]), fired before the
+    // Assistant's files load, so the user knows instantly that they can talk.
+    unawaited(Haptics.wakeWordHeard());
     await _startListening(fromWake: true);
   }
 
