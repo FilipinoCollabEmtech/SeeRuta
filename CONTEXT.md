@@ -1,6 +1,9 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-26 (wake word "SeeRuta" tuned for noisy areas: the
+Last updated: 2026-11-26 (assistant speech recognition biased toward jeepney
+codes: post-decode homophone repairs in `AssistantCommandParser`, decoder
+prompt re-measured; see the last section. Before that: wake word "SeeRuta"
+tuned for noisy areas: the
 keyword spotter now decodes 8 active paths instead of 4, measured to detect the
 word through pink/babble noise; see the tuning section at the end. Before that:
 wake word activation fix: the arm64
@@ -1660,3 +1663,53 @@ Supersedes the "pages are never rebuilt" bullet above.
   8 paths, and the APK.
   Synthetic clips make the numbers relative, so the phone test is the only
   proof of the improvement.
+
+## Assistant speech recognition: jeepney codes over random text (2026-11-26)
+
+- Request: make the Assistant's speech recognition more biased toward jeepney
+  codes than arbitrary text, while keeping accuracy in noisy places.
+- Method: a local whisper.cpp 1.9.5 harness (the app's own
+  `assets/models/whisper/ggml-tiny-q5_1.bin`, `audio_ctx` sized to the clip,
+  `best_of` 1, `temperature_inc` 0, `no_timestamps` — the settings the vendored
+  `SEERUTA_PATCH.md` applies) in `~/.cache/vceval` (`bench.cpp`, `gen.py`,
+  `eval_cmp.dart`, `eval_cmd.dart`, transcripts `t_p*.tsv`). Corpus: 6 spoken
+  codes ("code zero four L", "code two four G", "code one two L", "code six
+  two B", "kodigo sero upat L", "kodigo bente kwatro G") and 6 command
+  phrases ("where am i", "asa ko", "pila ang pamasahe", "scan the code",
+  "nearest jeepney", "repeat"), each clean plus 10 dB pink and 10 dB babble
+  noise. Every transcript was run through the shipped parser and the changed
+  one.
+- Finding 1 — the decoder prompt: the shipped vocabulary prompt is the best of
+  the three tested. A few-shot prompt of concrete code pairs ("code zero three
+  Q. code one zero H. code one four D. ...") made the decoder continue the
+  prompt instead of the speaker: "code two four G" came back as "code two
+  four D", and wrong route codes rose from 1 to 6. A prompt listing the digit
+  words caused a "one two one two …" repetition loop. The prompt is unchanged;
+  the comment on `AssistantService._prompt` now records the measurement.
+- Finding 2 — post-decode repairs: whisper-tiny writes digit and letter
+  sounds as ordinary words ("code zero for mail" for "code zero four L",
+  "lero"/"nearo" for zero, "to" for two). `AssistantCommandParser` now has
+  `_slipDigits`/`_slipLetters` and consults them only when the utterance is
+  already code-shaped: a cue word (`code`, `kodigo`, `codigo`, `route`,
+  `routa`, `ruta`, `jeep`, `jeepney`, `dyip`, `dyipni`) appears, or the slip
+  sits next to a spoken digit/letter. A lone slip word is never a code, so
+  "code for" and "what is this for" stay unknown and ordinary talk cannot
+  navigate.
+- Result on the same 18 code clips (shipped parser → changed): correct route
+  codes 2 → 8, wrong codes 3 → 1. By condition: clean 0/6 → 3/6 correct,
+  noisy (10 dB pink + 10 dB babble) 2/12 → 5/12 correct. Command phrases
+  unchanged at 8/12 correct, with zero spurious route codes in either parser.
+- Files: `lib/services/assistant_command_parser.dart` (slip tables, cue word
+  list, `_codeRuns(tokens, codeCue:)`), `lib/services/assistant_service.dart`
+  (doc comment on the rejected prompts), `test/assistant_command_parser_test.dart`
+  (6 new tests: homophones after a cue, Cebuano cue, adjacency without a cue,
+  ordinary sentences, lone slip, letter-only slip).
+- Checks: `flutter analyze` = **No issues found** (60.5 s); `flutter test` =
+  **119/119 pass** (36 in `assistant_command_parser_test.dart`, including the
+  6 new repair tests).
+- Not device-verified: real voices, real jeepney noise, and the 8 s response
+  budget are untouched by this pass (the repairs are pure post-processing, no
+  extra decode).
+- Known pre-existing quirk, unchanged: "see you at ten" matches 10H, because
+  "ten" is a code-shaped run and fuzzy matching is not gated on a cue word.
+  Gating it would remove exactly the error tolerance that noisy speech needs.

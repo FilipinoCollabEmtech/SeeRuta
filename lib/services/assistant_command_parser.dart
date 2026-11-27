@@ -102,7 +102,12 @@ class AssistantCommandParser {
     tokens = tokens.where((w) => !_fillers.contains(w)).toList();
 
     // Spoken route codes, e.g. "zero four L" -> "04L", "trese B" -> "13B".
-    final runs = _codeRuns(tokens);
+    // A cue word ("code", "kodigo", "ruta") also unlocks the homophone
+    // repairs, because the sentence is known to be about a code.
+    final runs = _codeRuns(
+      tokens,
+      codeCue: tokens.any(_routeWords.contains),
+    );
 
     // 1) Exact match.
     String? matchedCode;
@@ -372,25 +377,80 @@ class AssistantCommandParser {
     'zee': 'Z', 'zed': 'Z', 'zet': 'Z',
   };
 
+  /// Homophones whisper-tiny emits for the digit sounds of a code. Only
+  /// consulted for code-shaped speech (see [_slipAllowed]); on its own, "for"
+  /// stays a word, so "what is this for" is not code 4.
+  static const _slipDigits = <String, String>{
+    'for': '4', 'fore': '4', 'foor': '4',
+    'to': '2', 'too': '2', 'tew': '2',
+    'won': '1', 'wun': '1',
+    'tree': '3', 'free': '3', 'thre': '3',
+    'ate': '8', 'eit': '8', 'ayt': '8',
+    'sick': '6', 'sic': '6',
+    'niner': '9', 'nayn': '9',
+    'nearo': '0', 'nero': '0', 'neo': '0', 'zeero': '0', 'lero': '0',
+  };
+
+  /// Letter sounds whisper writes as an ordinary word ("mail" for "L").
+  /// [ _letterWords] already covers the ones that are spelled like the letter
+  /// name; these are the extra misspellings seen in real transcripts.
+  static const _slipLetters = <String, String>{
+    'mail': 'L', 'male': 'L', 'mayl': 'L', 'mell': 'L', 'ail': 'L',
+    'te': 'T', 'queue': 'Q', 'que': 'Q',
+    'are': 'R', 'arr': 'R',
+    'bea': 'B', 'sie': 'C', 'dea': 'D', 'jie': 'G',
+    'kei': 'K', 'pea': 'P', 'vea': 'V', 'eks': 'X', 'wye': 'Y',
+  };
+
   /// Whisper often emits "08g" / "4b" / "24" as one token.
   static final _rawCodeToken = RegExp(r'^(\d{1,2})([a-z])?$');
 
+  /// Whether [token] is itself part of a spoken code.
+  static bool _isCodeMaterial(String token) {
+    if (_rawCodeToken.hasMatch(token) || token.length == 1) return true;
+    return _digitWords.containsKey(token) ||
+        _numberWords.containsKey(token) ||
+        _tensWords.containsKey(token) ||
+        _letterWords.containsKey(token);
+  }
+
+  /// Slip words count only when the sentence is already about a code: either
+  /// an explicit cue word is present, or the slip sits next to a spoken digit
+  /// or letter. That keeps eavesdropped conversation out of the route matcher.
+  static bool _slipAllowed(List<String> tokens, int i, bool codeCue) {
+    if (codeCue) return true;
+    final left = i > 0 && _isCodeMaterial(tokens[i - 1]);
+    final right = i + 1 < tokens.length && _isCodeMaterial(tokens[i + 1]);
+    return left || right;
+  }
+
   /// Maps tokens to a flat stream of digit/letter items, then composes code
   /// runs: one or more digits followed by at most one letter.
-  static List<String> _codeRuns(List<String> tokens) {
+  ///
+  /// [codeCue] marks a sentence that already talks about codes, which makes
+  /// the homophone tables safe to use everywhere in it (see [_slipDigits]).
+  static List<String> _codeRuns(List<String> tokens, {bool codeCue = false}) {
     // Items are single chars; a tens-word composition may push two.
-    final items = <String>[];
+    final items = <({String ch, bool slip})>[];
+    void add(String ch, {bool slip = false}) {
+      items.add((ch: ch, slip: slip));
+    }
+
     for (var i = 0; i < tokens.length; i++) {
       final t = tokens[i];
       final raw = _rawCodeToken.firstMatch(t);
       if (raw != null) {
-        items.addAll(raw.group(1)!.split(''));
+        for (final d in raw.group(1)!.split('')) {
+          add(d);
+        }
         final letter = raw.group(2);
-        if (letter != null) items.add(letter.toUpperCase());
+        if (letter != null) add(letter.toUpperCase());
         continue;
       }
       if (_numberWords.containsKey(t)) {
-        items.addAll(_numberWords[t]!.split(''));
+        for (final d in _numberWords[t]!.split('')) {
+          add(d);
+        }
         continue;
       }
       if (_tensWords.containsKey(t)) {
@@ -400,19 +460,23 @@ class AssistantCommandParser {
         while (j < tokens.length && _connectives.contains(tokens[j])) {
           j++;
         }
-        if (j < tokens.length && _digitWords.containsKey(tokens[j])) {
-          unit = _digitWords[tokens[j]]!;
+        if (j < tokens.length &&
+            (_digitWords.containsKey(tokens[j]) ||
+                (_slipDigits.containsKey(tokens[j]) &&
+                    _slipAllowed(tokens, j, codeCue)))) {
+          unit = _digitWords[tokens[j]] ?? _slipDigits[tokens[j]]!;
           i = j;
         }
-        items.addAll([tens, unit]);
+        add(tens);
+        add(unit);
         continue;
       }
       if (_digitWords.containsKey(t)) {
-        items.add(_digitWords[t]!);
+        add(_digitWords[t]!);
         continue;
       }
       if (t.length == 1 && _isDigit(t)) {
-        items.add(t);
+        add(t);
         continue;
       }
       // A single letter ("g") or a letter word ("gee"). Bare "o" was already
@@ -420,9 +484,21 @@ class AssistantCommandParser {
       final letter =
           _letterWords[t] ?? (t.length == 1 ? t.toUpperCase() : null);
       if (letter != null && _isLetter(letter)) {
-        items.add(letter);
+        add(letter);
+        continue;
+      }
+      // Code-shaped misspellings ("for" for 4, "mail" for L).
+      final slipDigit = _slipDigits[t];
+      final slipLetter = _slipLetters[t];
+      if (slipDigit != null || slipLetter != null) {
+        if (_slipAllowed(tokens, i, codeCue)) {
+          add(slipDigit ?? slipLetter!, slip: true);
+        }
       }
     }
+
+    // A lone slip word is not code evidence on its own ("for" alone).
+    if (items.length == 1 && items.first.slip) items.clear();
 
     // Compose runs: digits* letter?.
     final runs = <String>[];
@@ -439,15 +515,15 @@ class AssistantCommandParser {
     }
 
     for (final item in items) {
-      if (_isDigit(item)) {
+      if (_isDigit(item.ch)) {
         if (letter != null) flush(); // "G" after a closed run starts anew.
-        digits.write(item);
-      } else if (_isLetter(item)) {
+        digits.write(item.ch);
+      } else if (_isLetter(item.ch)) {
         if (letter == null) {
-          letter = item;
+          letter = item.ch;
         } else {
           flush(); // Second letter: close the run, restart with this letter.
-          letter = item;
+          letter = item.ch;
         }
       } else {
         flush();
@@ -500,7 +576,8 @@ class AssistantCommandParser {
     'nearest', 'closest', 'pinakaduol', 'duol', 'duolon',
   };
   static const _routeWords = <String>{
-    'code', 'kodigo', 'route', 'routa', 'ruta',
+    'code', 'kodigo', 'codigo', 'route', 'routa', 'ruta', 'jeep', 'jeepney',
+    'dyip', 'dyipni',
   };
 
   static bool _anyWord(List<String> tokens, Set<String> words) =>

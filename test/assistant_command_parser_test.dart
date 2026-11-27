@@ -76,6 +76,54 @@ void main() {
     });
   });
 
+  group('noisy-transcript code repair', () {
+    test('homophone digits and letter after a cue', () {
+      // whisper-tiny writes "four" as "for" and "L" as "mail".
+      final c = _parser().parse('code zero for mail');
+      expect(c.type, AssistantCommandType.findRoute);
+      expect(c.routeCode, '04L');
+    });
+
+    test('mistranscribed zero', () {
+      expect(_parser().parse('code nearo for mail').routeCode, '04L');
+    });
+
+    test('cebuano cue word unlocks the repairs', () {
+      expect(_parser().parse('kodigo to for gee').routeCode, '24G');
+    });
+
+    test('repair works next to a spoken digit without a cue', () {
+      expect(_parser().parse('zero for l').routeCode, '04L');
+    });
+
+    test('ordinary speech is not turned into a code', () {
+      final c = _parser().parse('what is this for');
+      expect(c.type, AssistantCommandType.unknown);
+      expect(c.routeCode, isNull);
+      expect(c.candidate, isNull);
+    });
+
+    test('a lone slip word is not a code even with a cue', () {
+      final c = _parser().parse('code for');
+      expect(c.type, AssistantCommandType.unknown);
+      expect(c.routeCode, isNull);
+    });
+
+    test('slip words in ordinary sentences stay words', () {
+      for (final phrase in ['for the win', 'mail me later', 'what is it for']) {
+        final c = _parser().parse(phrase);
+        expect(c.routeCode, isNull, reason: phrase);
+        expect(c.candidate, isNull, reason: phrase);
+      }
+    });
+
+    test('a letter-only slip is not enough with a cue', () {
+      final c = _parser().parse('mail me the code');
+      expect(c.routeCode, isNull);
+      expect(c.candidate, isNull);
+    });
+  });
+
   group('fuzzy matching', () {
     test('dropped leading zero', () {
       // "4B" ties between 04B and 24B (both one insertion); the deterministic

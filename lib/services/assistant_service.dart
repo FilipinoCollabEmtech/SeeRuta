@@ -114,6 +114,17 @@ class AssistantService {
   /// likely to continue the prompt's list instead of transcribing the
   /// speaker, which filled the Admin transcript with route codes. The parser
   /// already normalizes digits/letters and fuzzy-matches the real codes.
+  ///
+  /// Measured again on 2026-11-26 (whisper.cpp 1.9.5, this model, 18 clips of
+  /// spoken codes at clean/10 dB pink/10 dB babble): two more aggressive
+  /// prompts were rejected. A few-shot prompt of concrete codes ("code zero
+  /// three Q. code one zero H. ...") transcribed "code two four G" as "code
+  /// two four D", i.e. it continued the prompt instead of the speaker, and
+  /// produced six wrong route codes. A prompt listing the digit words made the
+  /// decoder loop ("one two one two ..."). The vocabulary prompt above keeps
+  /// the spelling style ("code zero four ...") without putting any real code
+  /// in front of the decoder; code accuracy is handled after decoding by the
+  /// parser's code-shaped repairs.
   static const String _prompt =
       'SeeRuta code route where am i nearest scan help repeat stop '
       'asa ko hain ko tabang usab undang hunong pila pamasahe plite duol';
