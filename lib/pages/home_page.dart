@@ -125,9 +125,14 @@ class _HomePageState extends State<HomePage>
   Timer? _captureTimer;
   String _lastAssistantResponse = '';
 
-  /// Delays the wake-word start until the splash is gone, so a permission
-  /// prompt for a choice saved in an earlier session does not land on it.
+  /// Used only when the microphone permission is still missing: the OS dialog
+  /// would land on the splash, so it is asked for once the splash is gone.
   Timer? _wakeStartTimer;
+
+  /// Remembers that the live location dot was on, so the next launch resumes
+  /// it (and centres on the first fix) instead of waiting for the locate
+  /// button — that wait is the "map does not move yet" feeling on reopen.
+  static const String _locationPrefKey = 'seeRutaLocationEnabled';
 
   /// Whether this page currently holds the microphone away from the wake
   /// word, so an Assistant turn and a Settings confirmation cannot double
@@ -144,6 +149,7 @@ class _HomePageState extends State<HomePage>
     RouteFocus.pending.addListener(_onPendingRoute);
     WakeWordService.instance.onWake = _onWakeWord;
     _loadAssistantPref();
+    unawaited(_restoreLocation());
     // The scanner can announce a route while this page is off-screen, and the
     // tab PageView disposes pages it is not showing. Consume anything left over
     // once this first frame has been built.
@@ -162,18 +168,54 @@ class _HomePageState extends State<HomePage>
     if (enabled) unawaited(_warmAssistant());
 
     // The wake word is an Assistant feature: only restore it while the
-    // Assistant itself is on. A saved choice starts a few seconds after the
-    // splash so the microphone prompt never covers it.
+    // Assistant itself is on.
     if (enabled) {
-      if (await WakeWordService.instance.restore()) {
-        if (!mounted) return;
-        _wakeStartTimer?.cancel();
-        _wakeStartTimer = Timer(const Duration(seconds: 4), () {
-          unawaited(WakeWordService.instance.start(askPermission: true));
-        });
-      }
+      await _restoreWakeWord();
     } else {
+      _wakeStartTimer?.cancel();
       await WakeWordService.instance.pause();
+    }
+  }
+
+  /// Arms a saved wake word immediately, while the splash is still up, so it
+  /// is already listening by the time the user can touch the map. The saved
+  /// choice asks for permission itself only when the microphone was never
+  /// granted, and that prompt waits for the splash to finish.
+  Future<void> _restoreWakeWord() async {
+    if (!await WakeWordService.instance.restore()) return;
+    if (!mounted) return;
+    await WakeWordService.instance.start(askPermission: false);
+    if (!mounted) return;
+    final state = WakeWordService.instance.state.value;
+    if (state != WakeWordState.permissionDenied) return;
+    _wakeStartTimer?.cancel();
+    _wakeStartTimer = Timer(const Duration(seconds: 4), () {
+      unawaited(WakeWordService.instance.start(askPermission: true));
+    });
+  }
+
+  Future<void> _restoreLocation() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_locationPrefKey) != true) return;
+      if (!mounted) return;
+      // Centre on the first fix only once tracking is really on, so a denied
+      // permission cannot leave the map waiting for a fix that never comes.
+      final restored = await _location.restore();
+      if (!mounted) return;
+      _centerOnNextFix = restored;
+      if (restored) _onLocationChanged();
+    } catch (error) {
+      debugPrint('Location restore failed: $error');
+    }
+  }
+
+  Future<void> _setLocationPref(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_locationPrefKey, enabled);
+    } catch (error) {
+      debugPrint('Location preference write failed: $error');
     }
   }
 
@@ -614,11 +656,13 @@ class _HomePageState extends State<HomePage>
     if (_location.isEnabled) {
       _centerOnNextFix = false;
       _location.disable();
+      unawaited(_setLocationPref(false));
       return;
     }
 
     _centerOnNextFix = true;
     await _location.enable();
+    unawaited(_setLocationPref(_location.isEnabled));
     if (!mounted) return;
 
     switch (_location.status) {
@@ -779,6 +823,9 @@ class _HomePageState extends State<HomePage>
                   cameraNotifier: _camera,
                   onMapReady: (controller) {
                     _map = controller;
+                    // A restored location dot may already have a fix from
+                    // before the map attached; centre on it now.
+                    if (_centerOnNextFix) _onLocationChanged();
                     // If a route was selected before the map attached, draw
                     // its highlight now that we have a controller.
                     final pending = _highlightedRoute;

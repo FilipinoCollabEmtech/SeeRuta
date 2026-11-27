@@ -190,6 +190,26 @@ class LocationService extends ChangeNotifier {
     }
   }
 
+  /// Resumes tracking at app launch without asking anything: only when the
+  /// device location switch is on and the permission was already granted in
+  /// an earlier session. Returns whether the stream actually started.
+  Future<bool> restore() async {
+    if (isEnabled) return true;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return false;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        return false;
+      }
+    } catch (error) {
+      debugPrint('Location restore check failed: $error');
+      return false;
+    }
+    await enable();
+    return isEnabled;
+  }
+
   void disable() {
     _stopStreams();
     _position = null;

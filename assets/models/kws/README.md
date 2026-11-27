@@ -105,10 +105,66 @@ up. A 16× cap was measured too: only 6/10 clean at −41 dBFS, versus 9/10 with
 
 Extra pronunciations of the keyword (`S IH1 R UW1 T AH0`, `S IY1 R UW1 T AA1`,
 the flapped `S IY1 R UW1 D AH0`) were measured as additional lines at the
-neutral score: **exactly the same** 10/8/9 and 0/54 false wakes, so
-`keywords.txt` still has one line.
+neutral score: **exactly the same** 10/8/9 and 0/54 false wakes. That is
+expected — the synthetic clips are rendered by one TTS voice, so the keyword
+spelling is not what varies between them — and it means the extra lines cost
+nothing measurable. They are shipped anyway (see the next section) because a
+real speaker is the one thing the harness cannot vary.
 
 This model was chosen over the English-only GigaSpeech KWS model because its
 English keywords are phonemes, which handles an invented word precisely; the
 BPE-based English model did not detect "SeeRuta" in testing with natural
 synthesised speech, while this one detects it and ignores unrelated speech.
+
+## Real voices: several pronunciations, and the right microphone (2026-11-27)
+
+After the leveler the user's own voice was still missed, so the two things a
+synthetic harness cannot model were addressed: how the word is pronounced, and
+whether the app receives the microphone at all.
+
+**Four pronunciations.** A single phoneme string (`S IY1 R UW1 T AH0`) is one
+particular stress and vowel set; a real speaker may use the short i of "sit"
+(`S IH1 …`), an open final vowel as in Spanish/Filipino "ruta" (`… T AA1`) or a
+flapped t in fast speech (`… D AH0`). `keywords.txt` now carries all four as
+separate lines at the neutral score and threshold. Re-measured with the
+shipped spotter config on the same corpus: **10/10 clean, 8/10 pink 10 dB,
+9/10 babble 10 dB, 0/54 false wakes** — identical to the single-line file, so
+no new false triggers, and the harness simply cannot show the accent benefit.
+
+**Microphone source chain.** The recorder used to open
+`AndroidAudioSource.voiceRecognition` directly. Some phones apply heavy
+suppression on that source (or deliver digital silence outside a recognition
+session), which looks exactly like a deaf wake word. The service now tries
+`mic` → `unprocessed` → `voiceRecognition` → `defaultSource`, keeping the first
+one that opens, and remembers sources that fail so a retry does not hit them
+first. `manageBluetooth` is off: a headset outside a call can hand the app
+silence (SCO is narrowband and may not be up), and the wake word is meant for
+the phone in a pocket.
+
+**Digital-silence probe.** A source can open and still deliver nothing. For
+the first 4 s after opening, the service checks for any non-zero sample; if
+there is none it moves to the next source. Only *digital* silence counts, so a
+quiet room (which always has a noise floor) never trips it. If every source
+stays silent the state becomes `unavailable` with "The microphone is not
+delivering any audio".
+
+**Settings shows the level.** Under the wake-word switch, Settings prints the
+raw input peak and the active source (`Microphone: 0.04 (mic)`, or
+`no audio yet`). That separates "the app is not receiving audio" from "the
+word is not being recognised" without adb.
+
+**Admin > Wake Word (debug view).** A live card shows the engine state, whether
+the model loaded, the chosen capture source, the raw input level, the leveler
+gain, detections since launch, the last detection time, the last error, and a
+newest-first log of starts, source failures/switches, detections and retries
+(in memory, last 40 entries, with a Clear button). It is built from
+`WakeWordService.instance.debug`, a `ValueNotifier` snapshot republished when
+the state changes, on every log line and ~10 times a second from the audio
+peak — so it needs no polling and adds no work while the Admin page is closed.
+
+**The keyword file is rewritten on every start.** It used to be copied only
+when missing, so a new pronunciation set would never reach an installed phone.
+The model files keep the size check; the ~150-byte keyword file is always
+fresh.
+
+Still not device-verified: real-voice detection, a real jeepney, and the APK.

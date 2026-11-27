@@ -179,10 +179,24 @@ class _SettingsPageState extends State<SettingsPage> {
             child: SwitchListTile(
               secondary: const Icon(Icons.graphic_eq),
               title: const Text('Wake word “SeeRuta”'),
-              subtitle: const Text(
-                'Listens while the app is open. Say SeeRuta to wake the '
-                'Assistant.',
-              ),
+              // While it is armed, show the microphone level: "silent" means
+              // the capture source is not delivering anything at all, which
+              // is a different problem from the word not being recognised.
+              subtitle: _wakeWordEnabled
+                  ? ValueListenableBuilder<double>(
+                      valueListenable: WakeWordService.instance.inputPeak,
+                      builder: (context, peak, _) => Text(
+                        'Listens while the app is open. Say SeeRuta to wake '
+                        'the Assistant.\n'
+                        'Microphone: '
+                        '${peak < 0.0005 ? 'no audio yet' : peak.toStringAsFixed(2)}'
+                        ' (${WakeWordService.instance.captureSource})',
+                      ),
+                    )
+                  : const Text(
+                      'Listens while the app is open. Say SeeRuta to wake the '
+                      'Assistant.',
+                    ),
               value: _wakeWordEnabled,
               onChanged:
                   _loaded && _assistantEnabled ? _toggleWakeWord : null,

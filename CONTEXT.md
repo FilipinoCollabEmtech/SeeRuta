@@ -1,10 +1,17 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-27 (wake word still missed on the phone even in a quiet
-room: the spotter turned out to need a normal input level, so `InputLeveler`
-now levels the mic before the model; see the last section. Before that:
-assistant speech recognition biased toward jeepney codes: post-decode
-homophone repairs in `AssistantCommandParser`, decoder prompt re-measured.
+Last updated: 2026-11-27 (wake word still missed the user's own voice after
+the leveler: capture now walks a microphone-source chain with a digital-silence
+probe, `keywords.txt` ships four pronunciations of "SeeRuta" and is re-copied
+on every start, Settings shows the live mic level and Admin has a Wake Word
+debug card (state, source, level, gain, detections, event log); the same pass
+makes
+startup restore previously enabled features — wake word, Assistant warm-up and
+live location — while the splash is up, so the map follows the user from the
+first fix. See the last section. Before that, same day: `InputLeveler` levels
+the mic before the model. Before that: assistant speech recognition biased
+toward jeepney codes: post-decode homophone repairs in
+`AssistantCommandParser`, decoder prompt re-measured.
 Before that: wake word "SeeRuta"
 tuned for noisy areas: the
 keyword spotter now decodes 8 active paths instead of 4, measured to detect the
@@ -1744,7 +1751,9 @@ Supersedes the "pages are never rebuilt" bullet above.
   which is why the cap is 32×.
 - Keyword pronunciations: adding `S IH1 R UW1 T AH0`, `S IY1 R UW1 T AA1` and
   the flapped `S IY1 R UW1 D AH0` as extra lines changed nothing at all (same
-  10/8/9, 0/54 false), so `keywords.txt` is still the single base line.
+  10/8/9, 0/54 false), so that pass left the single base line. (Superseded the
+  same day: the lines are now shipped, because synthetic clips cannot vary the
+  speaker — see the last section.)
 - Files: `lib/services/wake_word_audio.dart` (new `InputLeveler`),
   `lib/services/wake_word_service.dart` (reset per stream, level before the
   spotter),   `test/wake_word_audio_test.dart` (6 new tests: pass-through, quiet boost,
@@ -1757,3 +1766,71 @@ Supersedes the "pages are never rebuilt" bullet above.
   arm's length in a quiet room (was failing) and again in a jeepney; both
   should buzz. If a quiet room now wakes on its own, the gate or the 0.05
   target is the knob, not the threshold.
+
+## Wake word: real voice, and features preloaded at launch (2026-11-27, later)
+
+- User report: "it still doesn't detect my voice" even after the leveler, and
+  "when I reopen the app the map doesn't move until a while" — previously
+  enabled features should already be loading when the app opens.
+- Wake word, three changes:
+  1. **Capture source chain** in `lib/services/wake_word_service.dart`:
+     `mic` → `unprocessed` → `voiceRecognition` → `defaultSource`, keeping the
+     first source that opens and remembering the ones that throw. The old code
+     opened `voiceRecognition` directly; on phones that suppress that source
+     hard (or hand out silence outside a recognition session) the spotter is
+     deaf no matter how loud the user is. `manageBluetooth: false` keeps the
+     phone's own mic, because a headset outside a call can deliver digital
+     silence.
+  2. **Digital-silence probe**: 4 s after opening, a source that has produced
+     no non-zero sample is replaced by the next one in the chain; all sources
+     silent → `unavailable` with "The microphone is not delivering any audio".
+     Only exact zero counts, so a quiet room (always a noise floor) never
+     trips it. New `inputPeak` notifier reports the raw peak.
+  3. **Four pronunciations** in `assets/models/kws/keywords.txt` (base,
+     `S IH1 R UW1 T AH0`, `S IY1 R UW1 T AA1`, `S IY1 R UW1 D AH0`) at the
+     neutral score and threshold. Re-measured with the shipped config:
+     **10/10 clean, 8/10 pink 10 dB, 9/10 babble 10 dB, 0/54 false wakes** —
+     identical to the one-line file, i.e. no new false triggers; the accent
+     benefit is the part a single TTS voice cannot show. The asset copy now
+     always rewrites `keywords.txt` (it used to be skipped whenever the old
+     file existed, which would have kept the old pronunciations on every
+     installed phone); the model files keep their minimum-size check.
+- Settings: under the wake-word switch the subtitle prints the live raw input
+  peak and the active source (`Microphone: 0.04 (mic)`, or `no audio yet`),
+  via
+  `ValueListenableBuilder` on `WakeWordService.instance.inputPeak`. This is how
+  to tell "no audio" from "not recognised" without adb.
+- Startup preload (no new service, no permission prompts):
+  - `lib/pages/home_page.dart` `_restoreWakeWord()` starts a saved wake word
+    immediately, while the splash is up, with `askPermission: false`. Only when
+    the microphone permission is still missing does `_wakeStartTimer` ask 4 s
+    later, so the OS dialog never lands on the splash. The Assistant warm-up
+    (`_warmAssistant`) still runs at the same point.
+  - `LocationService.restore()` (new) re-arms live tracking at launch without
+    asking anything: only if the device location switch is on and the
+    permission was already granted. HomePage remembers the choice in
+    shared_preferences `seeRutaLocationEnabled` (written when the locate button
+    toggles it) and centres on the first fix, including a fix that arrived
+    before the map attached (`onMapReady`). This is the "map doesn't move until
+    a while" fix: the GPS stream now starts during the splash instead of on
+    the first locate tap, and the dot follows immediately.
+- Admin > Wake Word (new debug view, `lib/pages/admin_page.dart`): one card
+  driven by `WakeWordService.instance.debug` (`ValueNotifier<WakeWordDebug>`,
+  a snapshot rebuilt from the live fields). Shows state, the user's saved
+  choice, whether the native model is loaded, the capture source, the raw
+  input level, the leveler gain (x1-x32), detections since launch, the last
+  detection time, `lastError`, and a newest-first event log of starts, source
+  failures/switches, detections and retries (last 40, `HH:mm:ss  message`,
+  in memory only — the Clear button empties it and resets the counters). The
+  snapshot is republished when `state`/`enabled` change, on each log line and
+  ~10x/s from the audio peak, so nothing has to poll.
+- Checks: `flutter analyze` = **No issues found** (43.2 s); `flutter test` =
+  **125/125 pass** after the final edits (including the Admin card). Offline
+  spotter re-check with the 4-line keyword file (same clips and shipped
+  config): 10/10 clean, 8/10 pink 10 dB, 9/10 babble 10 dB, 0/54 false wakes.
+- NOT device-verified: the real voice, the source that the user's phone ends up
+  choosing (Settings shows it), false wakes from the extra pronunciation
+  lines, and the APK. If the word is still missed, read Settings first:
+  `no audio yet` means a capture problem, a normal level with no buzz means
+  the pronunciation set or the model is the next lever (bigger KWS model, not a
+  lower threshold).

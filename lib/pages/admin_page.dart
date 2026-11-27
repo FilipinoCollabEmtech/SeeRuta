@@ -7,6 +7,7 @@ import 'code_scan_page.dart';
 
 import '../services/ocr_settings.dart';
 import '../services/voice_log.dart';
+import '../services/wake_word_service.dart';
 import 'researcher_page.dart';
 
 /// Admin tab: debug switches and live telemetry for the MapLibre (GPU) map.
@@ -281,6 +282,116 @@ class _AdminPageState extends State<AdminPage> {
         ),
         const SizedBox(height: 16),
 
+        // ---- Wake Word ----
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Wake Word',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ValueListenableBuilder<WakeWordDebug>(
+              valueListenable: WakeWordService.instance.debug,
+              builder: (context, info, _) => TextButton.icon(
+                onPressed: info.events.isEmpty && info.detections == 0
+                    ? null
+                    : () => WakeWordService.instance.clearDebug(),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Clear'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'The “SeeRuta” spotter, live: the microphone source it chose, the '
+          'level it hears, the leveler gain, and every detection and source '
+          'switch. Nothing here leaves the device.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: ValueListenableBuilder<WakeWordDebug>(
+            valueListenable: WakeWordService.instance.debug,
+            builder: (context, info, _) {
+              final scheme = Theme.of(context).colorScheme;
+              final level = info.inputPeak < 0.0005
+                  ? 'no audio yet'
+                  : '${(info.inputPeak * 100).toStringAsFixed(1)}%';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Column(
+                      children: [
+                        _statRow('State', _wakeStateLabel(info.state)),
+                        _statRow('Enabled', info.enabled ? 'yes' : 'no'),
+                        _statRow(
+                          'Model',
+                          info.modelLoaded ? 'loaded' : 'not loaded',
+                        ),
+                        _statRow('Mic source', info.source),
+                        _statRow('Mic level', level),
+                        _statRow(
+                          'Leveler gain',
+                          'x${info.gain.toStringAsFixed(1)}',
+                        ),
+                        _statRow('Detections', '${info.detections}'),
+                        _statRow(
+                          'Last detection',
+                          info.lastWake == null
+                              ? 'none'
+                              : _formatTimestamp(info.lastWake!),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (info.lastError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Text(
+                        'Error: ${info.lastError}',
+                        style: TextStyle(fontSize: 11, color: scheme.error),
+                      ),
+                    ),
+                  const Divider(height: 16),
+                  if (info.events.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      child: Text(
+                        'No wake-word events yet. Enable the wake word in '
+                        'Settings > Accessibility to start the log.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    )
+                  else
+                    for (final event in info.events.take(10))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+                        child: Text(
+                          event,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                  if (info.events.length > 10)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Text(
+                        '${info.events.length - 10} older entries kept',
+                        style: TextStyle(fontSize: 11, color: scheme.outline),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // ---- Voice Recognition ----
         Row(
           children: [
@@ -501,6 +612,37 @@ class _AdminPageState extends State<AdminPage> {
       ],
     );
   }
+
+  /// One label/value line in the Wake Word card.
+  static Widget _statRow(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 13)),
+            Flexible(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  /// Plain-language name for [WakeWordState].
+  static String _wakeStateLabel(WakeWordState state) => switch (state) {
+        WakeWordState.off => 'off',
+        WakeWordState.starting => 'starting',
+        WakeWordState.listening => 'listening',
+        WakeWordState.permissionDenied => 'microphone permission denied',
+        WakeWordState.unavailable => 'unavailable',
+      };
 
   static String _formatTimestamp(DateTime time) {
     final t = time.toLocal();

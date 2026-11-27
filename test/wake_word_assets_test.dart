@@ -5,7 +5,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const assetDir = 'assets/models/kws';
-  const keyword = 'S IY1 R UW1 T AH0 @SeeRuta';
+
+  /// The same word, spelled the ways a real speaker may say it: the shipped
+  /// "see-roo-ta", the short-i "sih-roo-ta", an open final vowel
+  /// ("see-roo-tah", common in Philippine English) and the flapped t of fast
+  /// speech. One phoneme spelling cannot cover every accent.
+  const pronunciations = [
+    'S IY1 R UW1 T AH0',
+    'S IH1 R UW1 T AH0',
+    'S IY1 R UW1 T AA1',
+    'S IY1 R UW1 D AH0',
+  ];
 
   test('the bundled keyword file spells SeeRuta as phonemes', () async {
     final text = await rootBundle.loadString('$assetDir/keywords.txt');
@@ -15,7 +25,9 @@ void main() {
         .where((line) => line.isNotEmpty)
         .toList();
 
-    expect(lines, [keyword]);
+    expect(lines, [
+      for (final pronunciation in pronunciations) '$pronunciation @SeeRuta',
+    ]);
   });
 
   test('every keyword phoneme exists in the model vocabulary', () async {
@@ -25,9 +37,10 @@ void main() {
         if (line.trim().isNotEmpty) line.trim().split(RegExp(r'\s+')).first,
     };
 
-    final phones = keyword.split(' ').where((part) => !part.startsWith('@'));
-    for (final phone in phones) {
-      expect(vocabulary, contains(phone), reason: 'missing token "$phone"');
+    for (final pronunciation in pronunciations) {
+      for (final phone in pronunciation.split(' ')) {
+        expect(vocabulary, contains(phone), reason: 'missing token "$phone"');
+      }
     }
   });
 

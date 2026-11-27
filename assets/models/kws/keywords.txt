@@ -1,1 +1,4 @@
 S IY1 R UW1 T AH0 @SeeRuta
+S IH1 R UW1 T AH0 @SeeRuta
+S IY1 R UW1 T AA1 @SeeRuta
+S IY1 R UW1 D AH0 @SeeRuta
