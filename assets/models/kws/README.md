@@ -74,6 +74,40 @@ in a jeepney or market, the next step is a bigger KWS model, not a lower
 threshold — a threshold low enough to hear 0 dB babble also hears "c ruta"
 in quiet rooms.
 
+## Quiet microphones: input level (2026-11-27)
+
+On the phone the word was missed even in a quiet room. The spotter turned out
+not to be level-invariant: the same clips, simply scaled down to simulate a
+quiet mic (phone on a table, speaker across the room, or the platform speech
+source turning its own gain down), lose detections fast. Same 30 positive and
+27 negative clips per row, shipped spotter config, detections out of 10 per
+condition (clean / pink 10 dB / babble 10 dB):
+
+| input peak | no leveler | with leveler |
+| --- | --- | --- |
+| −1 dBFS | 10 / 8 / 9 | 10 / 7 / 9 |
+| −21 dBFS | 8 / 4 / 7 | 10 / 6 / 9 |
+| −31 dBFS | 3 / 0 / 4 | 10 / 7 / 10 |
+| −41 dBFS | 0 / 0 / 1 | 9 / 6 / 9 |
+
+False wakes stayed at **0/27** negative clips (near-miss phrases and unrelated
+sentences, clean and at 10 dB) and **0/14** noise-only clips in every row,
+including the 32× boosted quiet room.
+
+`InputLeveler` in `lib/services/wake_word_audio.dart` is the fix: 20 ms
+blocks, an exponential RMS level, gain toward 0.05 RMS (the level the bundled
+clips measure, 0.04–0.07) capped at 32× (+30 dB), the gain change smoothed so
+words do not pump, a −70 dBFS gate below which the current gain is held (so
+digital silence is not lifted), and a hard clamp to [−1, 1]. Gain never drops
+below 1, because loud audio is already fine; the leveler only turns things
+up. A 16× cap was measured too: only 6/10 clean at −41 dBFS, versus 9/10 with
+32×.
+
+Extra pronunciations of the keyword (`S IH1 R UW1 T AH0`, `S IY1 R UW1 T AA1`,
+the flapped `S IY1 R UW1 D AH0`) were measured as additional lines at the
+neutral score: **exactly the same** 10/8/9 and 0/54 false wakes, so
+`keywords.txt` still has one line.
+
 This model was chosen over the English-only GigaSpeech KWS model because its
 English keywords are phonemes, which handles an invented word precisely; the
 BPE-based English model did not detect "SeeRuta" in testing with natural

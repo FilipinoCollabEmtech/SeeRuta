@@ -1,8 +1,11 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-26 (assistant speech recognition biased toward jeepney
-codes: post-decode homophone repairs in `AssistantCommandParser`, decoder
-prompt re-measured; see the last section. Before that: wake word "SeeRuta"
+Last updated: 2026-11-27 (wake word still missed on the phone even in a quiet
+room: the spotter turned out to need a normal input level, so `InputLeveler`
+now levels the mic before the model; see the last section. Before that:
+assistant speech recognition biased toward jeepney codes: post-decode
+homophone repairs in `AssistantCommandParser`, decoder prompt re-measured.
+Before that: wake word "SeeRuta"
 tuned for noisy areas: the
 keyword spotter now decodes 8 active paths instead of 4, measured to detect the
 word through pink/babble noise; see the tuning section at the end. Before that:
@@ -1713,3 +1716,44 @@ Supersedes the "pages are never rebuilt" bullet above.
 - Known pre-existing quirk, unchanged: "see you at ten" matches 10H, because
   "ten" is a code-shaped run and fuzzy matching is not gated on a cue word.
   Gating it would remove exactly the error tolerance that noisy speech needs.
+
+## Wake word: level the microphone before the spotter (2026-11-27)
+
+- User report after the 8-active-path tuning: the wake word is still missed "even
+  in quieter areas", so the problem was not the decoder breadth or the noise
+  threshold. On a real phone the mic can deliver a quiet word at −30 to −45
+  dBFS (phone on a table, speaker at arm's length, or Android's speech source
+  cutting its own gain to reject the room).
+- Measured with the same offline harness (`~/.cache/kwseval`, sherpa-onnx 2.0.3,
+  the bundled 3M-parameter model): scaling the identical clips down collapses
+  detection. Out of 10, clean / pink 10 dB / babble 10 dB: −1 dBFS 10/8/9 ·
+  −21 dBFS 8/4/7 · −31 dBFS 3/0/4 · −41 dBFS 0/0/1. The spotter is not
+  level-invariant, which explains a quiet-room miss that no threshold change
+  could fix.
+- Fix: `InputLeveler` in `lib/services/wake_word_audio.dart`, applied to the
+  framed PCM before `acceptWaveform`. 20 ms blocks, exponential RMS level, gain
+  toward 0.05 RMS (bundled speech measures 0.04–0.07) capped at 32× (+30 dB),
+  gain changes smoothed 25% per block, a −70 dBFS gate that holds the current
+  gain in digital silence, and a clamp to [−1, 1]. Gain is never below 1: loud
+  audio passes through untouched. Same clips with the leveler: 10/7/9 ·
+  10/6/9 · 10/7/10 · 9/6/9 — the −31 dBFS case goes from 3/10 to 10/10 clean,
+  the −41 dBFS case from 0/10 to 9/10.
+- False wakes did not move: 0/27 near-miss and unrelated clips, and 0/14
+  noise-only clips at every input level, including a quiet room boosted 30 dB
+  to speech level. A 16× cap was also measured (only 6/10 clean at −41 dBFS),
+  which is why the cap is 32×.
+- Keyword pronunciations: adding `S IH1 R UW1 T AH0`, `S IY1 R UW1 T AA1` and
+  the flapped `S IY1 R UW1 D AH0` as extra lines changed nothing at all (same
+  10/8/9, 0/54 false), so `keywords.txt` is still the single base line.
+- Files: `lib/services/wake_word_audio.dart` (new `InputLeveler`),
+  `lib/services/wake_word_service.dart` (reset per stream, level before the
+  spotter),   `test/wake_word_audio_test.dart` (6 new tests: pass-through, quiet boost,
+  clamp under a rising gain, silence/hiss gate, chunk-boundary invariance,
+  reset),
+  `assets/models/kws/README.md` (measurement table).
+- Checks: `flutter analyze` = **No issues found** (60.9 s); `flutter test` =
+  **125/125 pass** (5 new leveler tests in `wake_word_audio_test.dart`).
+- NOT device-verified. The phone test is the proof: speak the wake word from
+  arm's length in a quiet room (was failing) and again in a jeepney; both
+  should buzz. If a quiet room now wakes on its own, the gate or the 0.05
+  target is the knob, not the threshold.

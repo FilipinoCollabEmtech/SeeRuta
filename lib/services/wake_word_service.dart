@@ -108,6 +108,7 @@ class WakeWordService with WidgetsBindingObserver {
 
   final AudioRecorder _recorder = AudioRecorder();
   final Pcm16Framer _framer = Pcm16Framer();
+  final InputLeveler _leveler = InputLeveler();
 
   sherpa.KeywordSpotter? _spotter;
   sherpa.OnlineStream? _stream;
@@ -257,6 +258,7 @@ class WakeWordService with WidgetsBindingObserver {
       final stream = _spotter!.createStream();
       _stream = stream;
       _framer.reset();
+      _leveler.reset();
 
       final audio = await _recorder.startStream(_recordConfig);
       if (!_canContinue(generation)) {
@@ -393,7 +395,9 @@ class WakeWordService with WidgetsBindingObserver {
     final stream = _stream;
     if (!_running || _micHeld || spotter == null || stream == null) return;
 
-    final samples = _framer.add(chunk);
+    // Level first: a word spoken across the room arrives too quietly for the
+    // spotter, which is why it used to miss even in a silent room.
+    final samples = _leveler.add(_framer.add(chunk));
     if (samples.isEmpty) return;
 
     try {
@@ -445,6 +449,7 @@ class WakeWordService with WidgetsBindingObserver {
     _stream = null;
     stream?.free();
     _framer.reset();
+    _leveler.reset();
   }
 
   /// Copies the model out of assets and creates the native spotter. Idempotent.
