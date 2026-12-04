@@ -1,3 +1,4 @@
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+import '../services/map_motion.dart';
 import 'cebu_boundary_layer.dart' show kCebuHome, kCebuOutline;
 import 'location_service.dart';
 
@@ -42,7 +44,11 @@ class CebuMapView extends StatefulWidget {
     this.showUserLocation,
     this.showCebuArrow,
     this.showVectorTiles,
+    this.showBoundaryFeather,
+    this.showLabels,
+    this.throttleCamera,
     required this.styleLayerIds,
+    this.labelLayerIds = const <String>[],
   });
 
   /// Absolute path of the generated style.json.
@@ -72,8 +78,22 @@ class CebuMapView extends StatefulWidget {
   /// When false, all vector style layers (roads, landuse, buildings, labels) are hidden.
   final ValueListenable<bool>? showVectorTiles;
 
+  /// When false, only the blurred Cebu-outline feather is hidden; the grey
+  /// mask fill stays while [showCebuBoundary] is on.
+  final ValueListenable<bool>? showBoundaryFeather;
+
+  /// When false, the style's text layers are hidden (the rest of the map stays).
+  final ValueListenable<bool>? showLabels;
+
+  /// When true, camera moves reach the compass / arrow / readout at 10 Hz
+  /// instead of once per native camera callback. Map drawing is unaffected.
+  final ValueListenable<bool>? throttleCamera;
+
   /// IDs of all vector style layers from the style JSON, used to toggle the whole map.
   final List<String> styleLayerIds;
+
+  /// IDs of only the style's `symbol` layers (place, road and water text).
+  final List<String> labelLayerIds;
 
   @override
   State<CebuMapView> createState() => _CebuMapViewState();
@@ -85,8 +105,12 @@ class _CebuMapViewState extends State<CebuMapView> {
 
   /// IDs of all style layers added from the style JSON (roads, landuse, buildings, labels, ...).
   final List<String> _styleLayerIds = <String>[];
-  /// IDs of the Cebu boundary mask layers.
-  static const _maskLayerIds = <String>['cebu-mask-fill', 'cebu-mask-feather'];
+  /// IDs of the style's text layers, for the label toggle.
+  final List<String> _labelLayerIds = <String>[];
+  /// Cebu boundary mask fill.
+  static const String _maskFillLayerId = 'cebu-mask-fill';
+  /// Cebu boundary blurred feather (the expensive layer).
+  static const String _maskFeatherLayerId = 'cebu-mask-feather';
   /// IDs of the user location layers.
   static const _userLocationLayerIds = <String>['user-accuracy-fill', 'user-cone-layer', 'user-dot'];
 
@@ -101,6 +125,11 @@ class _CebuMapViewState extends State<CebuMapView> {
   /// re-parse the source and re-upload the geometry, which is wasted work for
   /// a dot that cannot move that fast on screen.
   static const Duration _locationSyncInterval = Duration(milliseconds: 100);
+
+  /// Minimum gap between camera publishes while Admin throttles them. The
+  /// compass, arrow and readout keep their positions; they just update less.
+  static const Duration _cameraPublishInterval = Duration(milliseconds: 100);
+  Timer? _cameraPublishTimer;
 
   // Last fix pushed into MapLibre, so a notify that carries the same values
   // does not re-upload identical geometry.
@@ -118,11 +147,14 @@ class _CebuMapViewState extends State<CebuMapView> {
     super.initState();
     widget.location.addListener(_requestSync);
     _styleLayerIds.addAll(widget.styleLayerIds);
+    _labelLayerIds.addAll(widget.labelLayerIds);
     _onVisibilityChanged = () {
       if (_controller == null || !_styleReady) return;
       _applyVisibility();
     };
     widget.showCebuBoundary?.addListener(_onVisibilityChanged);
+    widget.showBoundaryFeather?.addListener(_onVisibilityChanged);
+    widget.showLabels?.addListener(_onVisibilityChanged);
     widget.showUserLocation?.addListener(_onVisibilityChanged);
     widget.showVectorTiles?.addListener(_onVisibilityChanged);
   }
@@ -141,8 +173,11 @@ class _CebuMapViewState extends State<CebuMapView> {
   void dispose() {
     widget.location.removeListener(_requestSync);
     widget.showCebuBoundary?.removeListener(_onVisibilityChanged);
+    widget.showBoundaryFeather?.removeListener(_onVisibilityChanged);
+    widget.showLabels?.removeListener(_onVisibilityChanged);
     widget.showUserLocation?.removeListener(_onVisibilityChanged);
     widget.showVectorTiles?.removeListener(_onVisibilityChanged);
+    _cameraPublishTimer?.cancel();
     _controller?.removeListener(_onCamera);
     super.dispose();
   }
@@ -153,7 +188,24 @@ class _CebuMapViewState extends State<CebuMapView> {
     widget.onMapReady(controller);
   }
 
+  /// Every native camera callback, before any throttling: this is the rate
+  /// the Admin pan test compares the Flutter rebuild rate against.
   void _onCamera() {
+    MapMotionProbe.instance.recordCameraMove();
+    if (!(widget.throttleCamera?.value ?? false)) {
+      _cameraPublishTimer?.cancel();
+      _cameraPublishTimer = null;
+      _publishCamera();
+      return;
+    }
+    _cameraPublishTimer ??= Timer(_cameraPublishInterval, () {
+      _cameraPublishTimer = null;
+      _publishCamera();
+    });
+  }
+
+  /// Hands the latest camera position to the overlays above the map.
+  void _publishCamera() {
     final position = _controller?.cameraPosition;
     if (position == null) return;
     // CameraPosition has no value equality, so a repeat event with the same
@@ -256,11 +308,16 @@ class _CebuMapViewState extends State<CebuMapView> {
     final c = _controller;
     if (c == null) return;
 
-    // Cebu boundary mask.
+    // Cebu boundary mask. The blurred feather is its own switch: it is a wide
+    // line with a 20 px blur around the whole island, the most expensive
+    // non-tile layer while panning.
     if (widget.showCebuBoundary != null) {
-      for (final id in _maskLayerIds) {
-        await c.setLayerVisibility(id, widget.showCebuBoundary!.value);
-      }
+      final boundary = widget.showCebuBoundary!.value;
+      await c.setLayerVisibility(_maskFillLayerId, boundary);
+      await c.setLayerVisibility(
+        _maskFeatherLayerId,
+        boundary && (widget.showBoundaryFeather?.value ?? true),
+      );
     }
 
     // User location layers.
@@ -274,6 +331,16 @@ class _CebuMapViewState extends State<CebuMapView> {
     if (widget.showVectorTiles != null) {
       for (final id in _styleLayerIds) {
         await c.setLayerVisibility(id, widget.showVectorTiles!.value);
+      }
+    }
+
+    // Text layers can be hidden on their own. They are a subset of the vector
+    // layers, so they only show while that parent toggle is on too.
+    if (widget.showLabels != null) {
+      final labels =
+          widget.showLabels!.value && (widget.showVectorTiles?.value ?? true);
+      for (final id in _labelLayerIds) {
+        await c.setLayerVisibility(id, labels);
       }
     }
 

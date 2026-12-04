@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'code_scan_page.dart';
 
+import '../services/map_motion.dart';
 import '../services/ocr_settings.dart';
 import '../services/voice_log.dart';
 import '../services/wake_word_service.dart';
@@ -24,6 +25,7 @@ class AdminPage extends StatefulWidget {
     required this.showBarangayPolygons,
     required this.showBarangayLabels,
     required this.showZoomReadout,
+    required this.mapMotion,
     required this.onRebuildStyle,
     required this.onRefreshStats,
   });
@@ -38,6 +40,9 @@ class AdminPage extends StatefulWidget {
   final ValueNotifier<bool> showBarangayPolygons;
   final ValueNotifier<bool> showBarangayLabels;
   final ValueNotifier<bool> showZoomReadout;
+
+  /// Render-cost switches for the Home map ("Map motion" card).
+  final MapMotionSettings mapMotion;
 
   /// Rebuilds the MapLibre style.json and re-loads the map (Admin: "Force reload").
   final VoidCallback onRebuildStyle;
@@ -133,6 +138,138 @@ class _AdminPageState extends State<AdminPage> {
                   'Re-computes debug telemetry (renderer, style, zoom, center).',
                 ),
                 onTap: widget.onRefreshStats,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // ---- Map motion (debug) ----
+        const Text('Map motion (debug)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        const Text(
+          'Why panning at zoom 10 can feel heavy. Switch one cost off at a '
+          'time and swipe the Home map to compare; the pan test records the '
+          'same swipe.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: widget.mapMotion.snappy,
+                builder: (context, value, _) => SwitchListTile(
+                  secondary: const Icon(Icons.speed),
+                  title: const Text('Snappy map mode'),
+                  subtitle: const Text(
+                    'All three cheap switches at once: no boundary feather, no '
+                    'labels, camera updates at 10 Hz.',
+                  ),
+                  value: value,
+                  onChanged: widget.mapMotion.setSnappy,
+                ),
+              ),
+              const Divider(height: 1),
+              _buildToggle(
+                icon: Icons.blur_on,
+                title: 'Boundary feather blur',
+                subtitle: '28 px outline with line-blur: 20 around the island',
+                value: widget.mapMotion.showBoundaryFeather,
+              ),
+              _buildToggle(
+                icon: Icons.text_fields,
+                title: 'Map labels',
+                subtitle: 'Place, road and water text (symbol layers)',
+                value: widget.mapMotion.showLabels,
+              ),
+              _buildToggle(
+                icon: Icons.motion_photos_off,
+                title: 'Throttle camera updates',
+                subtitle: 'Compass, arrow and readout refresh 10x per second '
+                    'instead of every frame. The map still draws natively.',
+                value: widget.mapMotion.throttleCamera,
+              ),
+              const Divider(height: 1),
+              ValueListenableBuilder<bool>(
+                valueListenable: MapMotionProbe.instance.running,
+                builder: (context, running, _) => ListTile(
+                  leading: Icon(
+                    running ? Icons.timer_outlined : Icons.play_circle_outline,
+                  ),
+                  title: Text(
+                    running
+                        ? 'Pan test running…'
+                        : 'Start ${MapMotionProbe.defaultWindow.inSeconds} s '
+                            'pan test',
+                  ),
+                  subtitle: Text(
+                    running
+                        ? 'Switch to Home and swipe the map until it finishes.'
+                        : 'Then swipe and drag the Home map for the whole test.',
+                  ),
+                  trailing: running
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: running
+                      ? null
+                      : () {
+                          MapMotionProbe.instance.start();
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Pan test started — open Home and swipe the '
+                                  'map for 10 seconds.',
+                                ),
+                                duration: Duration(seconds: 3),
+                              ),
+                            );
+                        },
+                ),
+              ),
+              ValueListenableBuilder<MapMotionSample?>(
+                valueListenable: MapMotionProbe.instance.last,
+                builder: (context, sample, _) {
+                  if (sample == null) return const SizedBox.shrink();
+                  final scheme = Theme.of(context).colorScheme;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 4),
+                      _statRow(
+                        'Camera updates',
+                        '${sample.cameraHz.toStringAsFixed(1)} /s',
+                      ),
+                      _statRow(
+                        'Flutter rebuilds',
+                        '${sample.flutterHz.toStringAsFixed(1)} /s',
+                      ),
+                      _statRow(
+                        'Worst rebuild',
+                        '${sample.worstFrameMs.toStringAsFixed(1)} ms '
+                            '(budget ${sample.budgetMs.toStringAsFixed(1)} ms)',
+                      ),
+                      _statRow('Slow rebuilds', '${sample.slowFrames}'),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: Text(
+                          'Flutter-side only: MapLibre renders on its own '
+                          'thread, so a high camera rate with a stuttering '
+                          'swipe points at the native map (tiles, GPU), not '
+                          'the overlays. ${sample.window.inSeconds} s sample.',
+                          style: TextStyle(fontSize: 11, color: scheme.outline),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),

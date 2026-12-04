@@ -1,6 +1,11 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-11-27 (wake word still missed the user's own voice after
+Last updated: 2026-12-04 (Admin > Map motion debug: one "Snappy map mode"
+switch for panning (no boundary feather, no labels, camera publishes at
+10 Hz) plus a 10-second pan test that reports native camera moves against
+Flutter overlay rebuilds, so a zoom-10 swipe that stutters can be blamed on
+MapLibre/GPU or on the Dart overlays; see the last section. Before that,
+2026-11-27: wake word still missed the user's own voice after
 the leveler: capture now walks a microphone-source chain with a digital-silence
 probe, `keywords.txt` ships four pronunciations of "SeeRuta" and is re-copied
 on every start, Settings shows the live mic level and Admin has a Wake Word
@@ -8,7 +13,7 @@ debug card (state, source, level, gain, detections, event log); the same pass
 makes
 startup restore previously enabled features — wake word, Assistant warm-up and
 live location — while the splash is up, so the map follows the user from the
-first fix. See the last section. Before that, same day: `InputLeveler` levels
+first fix. See the wake-word section. Before that, same day: `InputLeveler` levels
 the mic before the model. Before that: assistant speech recognition biased
 toward jeepney codes: post-decode homophone repairs in
 `AssistantCommandParser`, decoder prompt re-measured.
@@ -1847,3 +1852,48 @@ Supersedes the "pages are never rebuilt" bullet above.
   `no audio yet` means a capture problem, a normal level with no buzz means
   the pronunciation set or the model is the next lever (bigger KWS model, not a
   lower threshold).
+
+## Map motion debug: snappy panning + pan test (2026-12-04)
+
+- User report: tap/swipe on the Home map at zoom 10 "feels laggy"; asked for a
+  debug option on the Admin panel for snappy map movements.
+- New `lib/services/map_motion.dart`:
+  - `MapMotionSettings` — three render-cost switches plus a derived master.
+    `showBoundaryFeather` (on) hides only the 28 px `line-blur: 20` outline
+    stroke, keeping the grey mask fill; `showLabels` (on) hides the style's
+    seven `symbol` layers; `throttleCamera` (off) publishes camera moves to the
+    compass / arrow / readout every 100 ms instead of on every native camera
+    callback. `snappy` is not independent: it is true only while all three
+    cheap settings are on, and `setSnappy(bool)` writes them together. The
+    native map keeps drawing at full rate in every case.
+  - `MapMotionProbe` (singleton) — a 10 s window that counts raw camera
+    callbacks (`recordCameraMove`, called before throttling) and Flutter frames
+    via `SchedulerBinding.addTimingsCallback`, then publishes a
+    `MapMotionSample`: camera Hz, Flutter rebuild Hz, worst frame, slow frames
+    (> 1.5x the display budget, refresh rate read from
+    `FlutterView.display`), window. **Flutter-side only**: MapLibre renders on
+    its own thread, so a high camera rate with a stuttering swipe points at
+    native tiles/GPU, not the overlays.
+- Wiring: `lib/main.dart` owns one `MapMotionSettings` (created and disposed
+  with the shell) and passes it to `HomePage` and `AdminPage`; `HomePage`
+  forwards the three switches plus `OfflineMapPaths.labelLayerIds` to
+  `CebuMapView`, which ORs labels with the parent vector-tiles toggle and
+  applies the feather switch separately from the boundary fill. `_onCamera` was
+  split into `_onCamera` (probe count + throttle) and `_publishCamera` (old
+  dedupe + notifier); the timer is cancelled in `dispose`.
+- `lib/pages/offline_map_assets.dart`: `OfflineMapPaths.labelLayerIds`, built
+  from the generated style's `type == 'symbol'` layers (no id-prefix matching).
+- Admin > "Map motion (debug)" card, placed right after Debug switches: master
+  Snappy switch, the three sub-switches, a Start 10 s pan test tile that tells
+  the user to open Home and swipe, and the last sample (camera updates/s,
+  Flutter rebuilds/s, worst rebuild vs budget, slow rebuilds). Results persist
+  in the singleton, so they survive leaving and reopening Admin.
+- Checks: `flutter analyze` = **No issues found** (50.5 s); `flutter test` =
+  **131/131 pass** (5 new in `test/map_motion_settings_test.dart`).
+- NOT device-verified: whether the feather/labels/throttle switches actually
+  change the swipe feel, and whether the probe's camera rate tracks the
+  user's perception. The phone test is: Admin > Map motion > Start pan test →
+  Home → swipe for 10 s → back to Admin. If camera updates/s is high and the
+  swipe still stutters, the cost is native (try Snappy map mode, then the
+  existing Vector tiles / User location toggles); if Flutter rebuilds/s is far
+  below camera updates/s, the Dart overlays are the limit (throttle helps).

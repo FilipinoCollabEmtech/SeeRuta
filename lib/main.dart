@@ -13,6 +13,7 @@ import 'pages/loading_screen.dart';
 import 'pages/offline_map_assets.dart';
 import 'pages/profile_page.dart';
 import 'pages/researcher_page.dart';
+import 'services/map_motion.dart';
 import 'services/route_focus.dart';
 import 'services/route_loader.dart';
 import 'services/route_planner.dart';
@@ -230,6 +231,9 @@ class _HomeScreenState extends State<HomeScreen>
   final ValueNotifier<bool> _showBarangayLabels = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _showZoomReadout = ValueNotifier<bool>(false);
 
+  /// Admin > Map motion (debug): snappy rendering switches for the Home map.
+  final MapMotionSettings _mapMotion = MapMotionSettings();
+
   bool _shaking = false;
   bool _rising = false;
   bool _revealing = false;
@@ -310,6 +314,7 @@ class _HomeScreenState extends State<HomeScreen>
     _showBarangayPolygons.dispose();
     _showBarangayLabels.dispose();
     _showZoomReadout.dispose();
+    _mapMotion.dispose();
     _rebuildStyleKey.dispose();
     _locateRequests.dispose();
     super.dispose();
@@ -445,6 +450,7 @@ class _HomeScreenState extends State<HomeScreen>
           showCebuArrow: _showCebuArrow,
           showUserLocation: _showUserLocation,
           showZoomReadout: _showZoomReadout,
+          mapMotion: _mapMotion,
           rebuildStyleKey: _rebuildStyleKey,
           locateRequest: _locateRequests,
           routes: widget.routes,
@@ -473,6 +479,7 @@ class _HomeScreenState extends State<HomeScreen>
                   showBarangayPolygons: _showBarangayPolygons,
                   showBarangayLabels: _showBarangayLabels,
                   showZoomReadout: _showZoomReadout,
+                  mapMotion: _mapMotion,
                   onRebuildStyle: () => _rebuildStyleKey.value++,
                   onRefreshStats: () {
                     _debugStats.value = {

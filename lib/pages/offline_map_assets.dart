@@ -12,6 +12,7 @@ class OfflineMapPaths {
   const OfflineMapPaths({
     required this.stylePath,
     this.styleLayerIds = const <String>[],
+    this.labelLayerIds = const <String>[],
   });
 
   /// Absolute path of the generated style.json (pass to MapLibreMap.styleString).
@@ -20,6 +21,10 @@ class OfflineMapPaths {
   /// IDs of all vector style layers in the style (roads, landuse, buildings, labels, ...).
   /// Used to toggle visibility of the entire vector map from the Admin panel.
   final List<String> styleLayerIds;
+
+  /// IDs of the style's `symbol` layers only (place, road and water text), so
+  /// the Admin panel can hide the labels without hiding the map underneath.
+  final List<String> labelLayerIds;
 }
 
 /// MapLibre (native) can only read files, not Flutter assets, so on first run
@@ -99,15 +104,21 @@ class OfflineMapAssets {
 
     // Collect the IDs of all vector style layers so the Admin panel can
     // show/hide the entire vector map (roads, landuse, buildings, labels).
-    final styleLayerIds = (style['layers'] as List<dynamic>?)
-            ?.map((l) => l['id'] as String?)
-            .whereType<String>()
-            .toList() ??
-        <String>[];
+    final layers = (style['layers'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    List<String> idsWhere(bool Function(Map<String, dynamic> layer) test) => [
+          for (final layer in layers)
+            if (layer['id'] is String && test(layer)) layer['id'] as String,
+        ];
+
+    final styleLayerIds = idsWhere((_) => true);
+    final labelLayerIds = idsWhere((layer) => layer['type'] == 'symbol');
 
     return OfflineMapPaths(
       stylePath: styleFile.path,
       styleLayerIds: styleLayerIds,
+      labelLayerIds: labelLayerIds,
     );
   }
 

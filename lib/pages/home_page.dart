@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/assistant_command_parser.dart';
 import '../services/assistant_service.dart';
 import '../services/haptics.dart';
+import '../services/map_motion.dart';
 import '../services/route_focus.dart';
 import '../services/route_planner.dart';
 import '../services/wake_word_service.dart';
@@ -34,6 +35,7 @@ class HomePage extends StatefulWidget {
     required this.showCebuArrow,
     required this.showUserLocation,
     required this.showZoomReadout,
+    required this.mapMotion,
     required this.rebuildStyleKey,
     required this.locateRequest,
     required this.routes,
@@ -60,6 +62,9 @@ class HomePage extends StatefulWidget {
 
   /// When true, the zoom / center readout overlay renders.
   final ValueListenable<bool> showZoomReadout;
+
+  /// Admin > Map motion (debug): render-cost switches for panning.
+  final MapMotionSettings mapMotion;
 
   /// Bumped by the Admin panel to request a map style rebuild.
   final ValueNotifier<int> rebuildStyleKey;
@@ -838,7 +843,11 @@ class _HomePageState extends State<HomePage>
                   showUserLocation: widget.showUserLocation,
                   showCebuArrow: widget.showCebuArrow,
                   showVectorTiles: widget.showVectorTiles,
+                  showBoundaryFeather: widget.mapMotion.showBoundaryFeather,
+                  showLabels: widget.mapMotion.showLabels,
+                  throttleCamera: widget.mapMotion.throttleCamera,
                   styleLayerIds: _paths!.styleLayerIds,
+                  labelLayerIds: _paths!.labelLayerIds,
                   arrowPadding: EdgeInsets.fromLTRB(
                     16,
                     MediaQuery.paddingOf(context).top + 96,
