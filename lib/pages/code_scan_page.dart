@@ -5,8 +5,8 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
-// `TextLine` here is ours (a crop candidate from text_lines.dart), not ML Kit's
-// block/line model, so hide the ML Kit one to keep the name unambiguous.
+
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart'
     hide TextLine;
 import 'package:permission_handler/permission_handler.dart';
@@ -22,12 +22,12 @@ import '../services/route_matcher.dart';
 import '../services/route_loader.dart';
 import '../services/text_lines.dart';
 
-/// On-device OCR scanner for jeepney codes.
-///
-/// Opens the camera, runs ML Kit text recognition on each frame, and matches
-/// recognized text against the loaded jeepney route codes. Everything the
-/// recognizer sees is outlined live on the preview, together with a ranked
-/// list of "possible routes" (what the scanner thinks it is looking at).
+
+
+
+
+
+
 class CodeScanPage extends StatefulWidget {
   const CodeScanPage({super.key});
 
@@ -35,8 +35,8 @@ class CodeScanPage extends StatefulWidget {
   State<CodeScanPage> createState() => _CodeScanPageState();
 }
 
-/// One line of text the OCR believes it saw, with its box in the coordinate
-/// space of the rotated (upright) camera frame.
+
+
 class _Seen {
   const _Seen({
     required this.box,
@@ -49,7 +49,7 @@ class _Seen {
   final double? confidence;
 }
 
-/// A route the scanner thinks it might be looking at, with a score.
+
 class _Idea {
   const _Idea(this.route, this.score);
 
@@ -68,25 +68,25 @@ class _CodeScanPageState extends State<CodeScanPage>
   String? _recognizedText;
   List<_Seen> _seen = const [];
 
-  /// Weighted route scorer plus its per-frame vote accumulator. Together these
-  /// replace the old "does a token equal the code" test with destination
-  /// triangulation, so a sign whose code is unreadable can still resolve.
+  
+  
+  
   RouteMatcher? _matcher;
   final RouteAccumulator _accum = RouteAccumulator();
 
-  /// Last standing, kept in state so the UI can show what is already held even
-  /// on a frame that reads nothing new.
+  
+  
   Accumulation _acc = const Accumulation();
 
-  /// Guards against opening the result sheet twice while it is animating in.
+  
   bool _announcing = false;
 
-  /// Result of the PP-OCR engine (ROI crop → recognition only, no boxes).
+  
   String? _ppText;
   double? _ppConfidence;
 
-  /// Size of the last frame after ML Kit rotated it upright — the space the
-  /// bounding boxes live in.
+  
+  
   Size _frameSize = Size.zero;
 
   bool _scanning = false;
@@ -96,7 +96,7 @@ class _CodeScanPageState extends State<CodeScanPage>
   DateTime _lastScan = DateTime.fromMillisecondsSinceEpoch(0);
   List<Map<String, dynamic>> _fareRules = const [];
 
-  /// Drives the scanning reticle / sweep line.
+  
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1800),
@@ -110,8 +110,8 @@ class _CodeScanPageState extends State<CodeScanPage>
     OcrSettings.engine.addListener(_onEngineChanged);
   }
 
-  /// Switching engines mid-scan must drop the previous engine's readings, or
-  /// ML Kit's stale boxes stay on screen while PP-OCR is running.
+  
+  
   void _onEngineChanged() {
     if (!mounted) return;
     setState(() {
@@ -140,36 +140,36 @@ class _CodeScanPageState extends State<CodeScanPage>
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = 'Failed to load routes: $e');
+      if (mounted) setState(() => _status = 'Failed to load routes: $e');
     }
 
-    // Destination triangulation is an enhancement, never a hard dependency: if
-    // the reference data is missing, the scanner still matches plain codes.
+    
+    
     try {
       final matcher = await RouteMatcher.load();
       if (!mounted) return;
       setState(() => _matcher = matcher);
     } catch (_) {
-      // Keep the legacy code-only path below.
+      
     }
   }
 
   Future<void> _initCamera() async {
     try {
-      // The scanner owns the camera prompt: startup no longer asks for
-      // permissions, so ask here, the first time the user opens it.
+      
+      
       final status = await Permission.camera.request();
       if (!status.isGranted) {
         if (!mounted) return;
-        setState(() => _status = 'Camera permission is needed to scan.');
+        if (mounted) setState(() => _status = 'Camera permission is needed to scan.');
         return;
       }
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
-        setState(() => _status = 'No camera available.');
+        if (mounted) setState(() => _status = 'No camera available.');
         return;
       }
-      // Use the back camera.
+      
       final back = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
@@ -178,8 +178,8 @@ class _CodeScanPageState extends State<CodeScanPage>
         back,
         ResolutionPreset.medium,
         enableAudio: false,
-        // Pin the layout instead of accepting whatever the backend picks: the
-        // ROI extractor understands YUV_420_888 and NV21, not arbitrary formats.
+        
+        
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
       await _camera!.initialize();
@@ -188,7 +188,7 @@ class _CodeScanPageState extends State<CodeScanPage>
       _startScanning();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = 'Camera error: $e');
+      if (mounted) setState(() => _status = 'Camera error: $e');
     }
   }
 
@@ -198,11 +198,11 @@ class _CodeScanPageState extends State<CodeScanPage>
     _camera!.startImageStream(_processFrame);
   }
 
-  // ---- Frame processing -----------------------------------------------------
+  
 
   Future<void> _processFrame(CameraImage image) async {
-    // Skip frames while one is already being recognized, and rate-limit so we
-    // do not melt the battery.
+    
+    
     if (!_scanning || _busy) return;
     final now = DateTime.now();
     if (now.difference(_lastScan) < const Duration(milliseconds: 300)) return;
@@ -220,8 +220,8 @@ class _CodeScanPageState extends State<CodeScanPage>
         _ingest(result);
       }
     } catch (e) {
-      // Surface the failure instead of swallowing it — this is how the old
-      // build "did nothing" without telling anyone why.
+      
+      
       if (!mounted) return;
       if (_ocrError != '$e') setState(() => _ocrError = '$e');
     } finally {
@@ -229,10 +229,10 @@ class _CodeScanPageState extends State<CodeScanPage>
     }
   }
 
-  /// PP-OCR path: crop the reticle region, rotate it upright, run recognition.
-  ///
-  /// There is no text detector here on purpose — the reticle *is* the detector,
-  /// which is what makes a recognizer this small viable on a phone.
+  
+  
+  
+  
   Future<void> _runPpocr(CameraImage image) async {
     if (!_ppocr.isLoaded && _status != 'Loading PP-OCR model…') {
       setState(() => _status = 'Loading PP-OCR model…');
@@ -240,17 +240,17 @@ class _CodeScanPageState extends State<CodeScanPage>
 
     final roi = extractUprightRoi(image, rotationDegrees: _rotationDegrees());
     if (roi == null) {
-      // Never sit on "Loading..." when the frame layout is the real problem:
-      // name the layout so it can be reported instead of guessed at.
+      
+      
       final planes = image.planes.length;
       final msg = 'PP-OCR: unsupported frame ($planes plane'
           '${planes == 1 ? '' : 's'}, format ${image.format.raw})';
       if (_status != msg) setState(() => _status = msg);
       return;
     }
-    // Split the reticle into text lines. A board carrying two destinations then
-    // yields two independent observations in a single frame, which is exactly
-    // the evidence the ledger needs to triangulate.
+    
+    
+    
     final lines = findTextLines(roi.rgb, roi.width, roi.height);
     final crops = lines.isEmpty
         ? <TextLine>[
@@ -285,8 +285,8 @@ class _CodeScanPageState extends State<CodeScanPage>
       return;
     }
 
-    // Each line is its own observation. Exact repeats are ignored by the
-    // accumulator, so holding the phone still cannot inflate a score.
+    
+    
     var ideas = const <_Idea>[];
     JeepneyRoute? matched;
     var acc = _accum.current;
@@ -351,16 +351,16 @@ class _CodeScanPageState extends State<CodeScanPage>
     unawaited(_maybeAnnounce(matched, acc));
   }
 
-  /// Scores [text] against the catalogue and adds it to the running ledger.
-  ///
-  /// Two kinds of evidence, deliberately weighted differently:
-  ///   * the route code itself — 100 for an exact token, less for a near-miss;
-  ///   * endpoints and landmarks — rarity-weighted, so "Carbon" (in many
-  ///     routes) barely counts while "Gaisano Country Mall" (in one) decides.
-  ///
-  /// The result is accumulated rather than judged per frame: one frame catches
-  /// the code, the next the destination board, a third a street sign, and all
-  /// of them count toward the same route.
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   ({List<_Idea> ideas, JeepneyRoute? matched, Accumulation acc}) _evaluate(
     String text,
   ) {
@@ -384,20 +384,20 @@ class _CodeScanPageState extends State<CodeScanPage>
     ];
     if (ideas.isEmpty) return (ideas: ideas, matched: null, acc: acc);
 
-    // Report the route the ledger has accumulated, not just this frame's
-    // winner — earlier frames are part of the answer.
+    
+    
     final leader = acc.code == null ? null : byCode[acc.code!];
     return (ideas: ideas, matched: leader, acc: acc);
   }
 
-  /// Status line shared by both engines.
+  
   String _describe(List<_Idea> ideas, JeepneyRoute? matched, Accumulation acc) {
     if (acc.code != null) {
       if (acc.ready && matched != null) {
         return 'Matched: ${matched.code} — ${matched.name}';
       }
-      // Margin is deliberately not mentioned: 17B/17C/17D share both endpoints,
-      // so a "too close to call" dead end would be permanent and unhelpful.
+      
+      
       final why = acc.observations < 2 ? 'need another reading' : 'more evidence';
       final readings = acc.observations == 1 ? 'reading' : 'readings';
       return 'Holding ${acc.code} — $why (${acc.observations} $readings)';
@@ -410,8 +410,8 @@ class _CodeScanPageState extends State<CodeScanPage>
     return 'Possible: ${ideas.take(3).map((i) => i.route.code).join(', ')}';
   }
 
-  /// Shows the result sheet as soon as the ledger can name a route, and stops
-  /// the camera while it is up so the preview is not decoding behind a dialog.
+  
+  
   Future<void> _maybeAnnounce(JeepneyRoute? matched, Accumulation acc) async {
     if (_announcing || !acc.ready || matched == null) return;
     _announcing = true;
@@ -439,8 +439,8 @@ class _CodeScanPageState extends State<CodeScanPage>
       return;
     }
 
-    // "Scan again": clear the ledger, or the same sign would instantly
-    // re-trigger the sheet on the next frame.
+    
+    
     _accum.reset();
     _announcing = false;
     setState(() {
@@ -453,8 +453,8 @@ class _CodeScanPageState extends State<CodeScanPage>
     _startScanning();
   }
 
-  /// Pre-triangulation matcher, kept as the fallback when the reference asset
-  /// is unavailable: only the code itself is considered.
+  
+  
   List<_Idea> _legacyIdeas(String text) {
     final upper = text.toUpperCase();
     final tokens = upper
@@ -489,11 +489,11 @@ class _CodeScanPageState extends State<CodeScanPage>
     return ideas.take(5).toList();
   }
 
-  // ---- Camera image → InputImage -------------------------------------------
+  
 
-  /// Quarters the preview texture is rotated by (same table the camera
-  /// plugin's own [CameraPreview] uses), so boxes are drawn where the image
-  /// actually appears.
+  
+  
+  
   int _previewTurns() {
     switch (_camera?.value.deviceOrientation) {
       case DeviceOrientation.landscapeRight:
@@ -508,8 +508,8 @@ class _CodeScanPageState extends State<CodeScanPage>
     }
   }
 
-  /// Degrees ML Kit must rotate the raw frame by to make it upright — the
-  /// same compensation the camera plugin applies to the preview.
+  
+  
   int _rotationDegrees() {
     final cam = _camera;
     if (cam == null) return 0;
@@ -531,16 +531,16 @@ class _CodeScanPageState extends State<CodeScanPage>
     InputImageFormat format;
 
     if (image.planes.length == 3) {
-      // YUV_420_888 from the stream. The old code handed ML Kit only
-      // plane[0] (the luminance plane) labelled as YUV_420_888, i.e. an image
-      // with no colour data at all — recognition silently returned nothing.
-      // Convert to a tightly packed NV21 buffer instead.
+      
+      
+      
+      
       final nv21 = _yuv420ToNv21(image);
       if (nv21 == null) return null;
       bytes = nv21;
       format = InputImageFormat.nv21;
     } else if (image.planes.length == 1) {
-      // Already a single-plane format (NV21 / BGRA) — pass it through.
+      
       final f = InputImageFormatValue.fromRawValue(image.format.raw);
       if (f == null) return null;
       bytes = image.planes[0].bytes;
@@ -566,8 +566,8 @@ class _CodeScanPageState extends State<CodeScanPage>
     );
   }
 
-  /// Converts a YUV_420_888 frame to NV21 (Y plane, then interleaved V,U),
-  /// honouring row and pixel stride padding.
+  
+  
   Uint8List? _yuv420ToNv21(CameraImage image) {
     final planes = image.planes;
     if (planes.length != 3) return null;
@@ -616,16 +616,16 @@ class _CodeScanPageState extends State<CodeScanPage>
     super.dispose();
   }
 
-  // ---- UI -------------------------------------------------------------------
+  
 
-  /// Where the preview sits inside the available box (the plugin's own
-  /// AspectRatio math, so the outline lands exactly on the image).
+  
+  
   Rect _previewRect(Size box) {
     final cam = _camera;
     if (cam == null) return Rect.zero;
-    final ratio = cam.value.aspectRatio; // preview width / height
+    final ratio = cam.value.aspectRatio; 
     final turns = _previewTurns();
-    final aspect = turns.isEven ? 1 / ratio : ratio; // on-screen width / height
+    final aspect = turns.isEven ? 1 / ratio : ratio; 
     var w = box.width;
     var h = w / aspect;
     if (h > box.height) {
@@ -649,9 +649,9 @@ class _CodeScanPageState extends State<CodeScanPage>
       ),
       body: Column(
         children: [
-          // Camera preview + live recognition overlay.
+          
           Expanded(flex: 3, child: _buildCamera(scheme)),
-          // Results.
+          
           Expanded(flex: 2, child: _buildResults(scheme)),
         ],
       ),
@@ -692,8 +692,8 @@ class _CodeScanPageState extends State<CodeScanPage>
                 ),
               ),
             ),
-            // Live status strip along the bottom of the preview.
-            // Active OCR model, top right of the preview.
+            
+            
             Positioned(
               top: 10,
               right: 10,
@@ -991,9 +991,9 @@ class _CodeScanPageState extends State<CodeScanPage>
   }
 }
 
-/// Draws the scanning reticle and the outlines of everything the OCR sees,
-/// mapped from frame coordinates onto the preview.
-/// The result sheet: what was found, how it was found, and a way to the map.
+
+
+
 class _ResultSheet extends StatelessWidget {
   const _ResultSheet({
     required this.route,
@@ -1134,7 +1134,7 @@ class _ScanPainter extends CustomPainter {
   final String? matchedCode;
   final bool hasMatch;
 
-  /// 0..1 position of the sweeping scan line (from the pulse animation).
+  
   final double phase;
 
   static const _hit = Color(0xFF4ADE80);
@@ -1154,7 +1154,7 @@ class _ScanPainter extends CustomPainter {
       height: preview.height * 0.5,
     );
 
-    // Soft, breathing frame.
+    
     final glow = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
@@ -1168,7 +1168,7 @@ class _ScanPainter extends CustomPainter {
       glow,
     );
 
-    // Corner brackets — the "target acquired" look.
+    
     const len = 26.0;
     final bracket = Paint()
       ..style = PaintingStyle.stroke
@@ -1191,7 +1191,7 @@ class _ScanPainter extends CustomPainter {
       ..lineTo(rect.left, rect.bottom - len);
     canvas.drawPath(path, bracket);
 
-    // Sweep line.
+    
     final sweepRect = Rect.fromLTRB(
       rect.left + 8,
       rect.top,
@@ -1270,8 +1270,8 @@ class _ScanPainter extends CustomPainter {
     }
   }
 
-  /// Maps a box from upright-frame coordinates to on-screen coordinates,
-  /// including the preview's rotation.
+  
+  
   Rect? _map(Rect box) {
     if (frameSize == Size.zero ||
         frameSize.width == 0 ||

@@ -2,8 +2,8 @@ import 'package:flutter/animation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Smoothly glides a [MapController] to a new center (and optionally zoom).
-/// flutter_map 6 only has an instant `move`, so this tweens it frame by frame.
+
+
 class AnimatedMapMover {
   AnimatedMapMover({required this.vsync, required this.mapController});
 
@@ -56,7 +56,7 @@ class AnimatedMapMover {
     controller.forward();
   }
 
-  /// Stops any animation in progress (e.g. when the user drags the map).
+  
   void cancel() {
     final controller = _controller;
     _controller = null;

@@ -2,17 +2,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-// Sizes in logical pixels, scaled from the design mockup.
-const double _kBarHeight = 64; // the bar itself, without the halo bump
-const double _kOverhang = 11; // how far the halo bump rises above the bar
-const double _kHaloRadius = 31; // round bump around the middle button
-const double _kHaloCenterY = 20; // bump center, measured down from bar top
-const double _kFillet = 9; // smooth curve where the bar meets the bump
-const double _kCorner = 16; // rounded corners on all four bar corners
-const double _kButtonSize = 52; // the blue middle button
 
-/// Colors of the bar. [light] matches the mockup; [dark] is the same layout
-/// with the colors swapped. Nothing else about the bar changes.
+const double _kBarHeight = 64; 
+const double _kOverhang = 11; 
+const double _kHaloRadius = 31; 
+const double _kHaloCenterY = 20; 
+const double _kFillet = 9; 
+const double _kCorner = 16; 
+const double _kButtonSize = 52; 
+
+
+
 class PillNavStyle {
   const PillNavStyle({
     required this.bar,
@@ -25,14 +25,14 @@ class PillNavStyle {
     required this.shadow,
   });
 
-  final Color bar; // bar background
-  final Color glow; // soft blue glow around the middle button
-  final Color accent; // selected tab (icon + label)
-  final Color button; // middle button fill
-  final Color onButton; // middle button icon
-  final Color icon; // unselected icon
-  final Color label; // unselected label
-  final Color shadow; // bar shadow
+  final Color bar; 
+  final Color glow; 
+  final Color accent; 
+  final Color button; 
+  final Color onButton; 
+  final Color icon; 
+  final Color label; 
+  final Color shadow; 
 
   static const light = PillNavStyle(
     bar: Color(0xFFF3F6FD),
@@ -70,15 +70,15 @@ class _PillScope extends InheritedWidget {
   bool updateShouldNotify(_PillScope old) => old.style != style;
 }
 
-/// Full-width bottom bar with rounded corners, a round bump in the middle
-/// holding a blue button, and four evenly spaced tabs.
-///
-/// Use in `Scaffold.bottomNavigationBar` together with `extendBody: true`
-/// so the map shows behind the rounded corners and the bump.
-///
-/// [brightness] is optional: leave it null to follow the app theme (the app
-/// has no dark theme yet, so that means light), or pass
-/// `Brightness.dark` to preview the dark colors.
+
+
+
+
+
+
+
+
+
 class PillNavBar extends StatelessWidget {
   const PillNavBar({
     super.key,
@@ -92,7 +92,7 @@ class PillNavBar extends StatelessWidget {
   final List<Widget> left;
   final List<Widget> right;
 
-  /// Usually a [NavBarCenterButton].
+  
   final Widget center;
 
   final Brightness? brightness;
@@ -103,8 +103,8 @@ class PillNavBar extends StatelessWidget {
     final style =
         mode == Brightness.dark ? PillNavStyle.dark : PillNavStyle.light;
 
-    // The bar sits flush with the bottom of the screen; the system gesture
-    // area is just extra background under the buttons.
+    
+    
     final inset = MediaQuery.paddingOf(context).bottom;
 
     return _PillScope(
@@ -131,7 +131,7 @@ class PillNavBar extends StatelessWidget {
                   child: Row(
                     children: [
                       for (final item in left) Expanded(child: item),
-                      const Expanded(child: SizedBox()), // middle slot
+                      const Expanded(child: SizedBox()), 
                       for (final item in right) Expanded(child: item),
                     ],
                   ),
@@ -151,8 +151,8 @@ class PillNavBar extends StatelessWidget {
   }
 }
 
-/// Bar outline: rounded rectangle with a round bump in the top middle that
-/// blends into the top edge with smooth curves.
+
+
 class _BarClipper extends CustomClipper<Path> {
   const _BarClipper();
 
@@ -167,7 +167,7 @@ class _BarClipper extends CustomClipper<Path> {
     const cy = _kHaloCenterY;
 
     final cx = w / 2;
-    // Center of each smooth fillet curve (touches the top edge and the bump).
+    
     final dx = math.sqrt((halo + f) * (halo + f) - (f + cy) * (f + cy));
     final haloCenter = Offset(cx, top + cy);
     final filletLeft = Offset(cx - dx, top - f);
@@ -197,7 +197,7 @@ class _BarClipper extends CustomClipper<Path> {
   bool shouldReclip(_BarClipper old) => false;
 }
 
-/// Soft blue glow spreading from the middle button across the bar.
+
 class _GlowPainter extends CustomPainter {
   const _GlowPainter(this.color);
 
@@ -224,7 +224,7 @@ class _GlowPainter extends CustomPainter {
   bool shouldRepaint(_GlowPainter old) => old.color != color;
 }
 
-/// One icon + label tab for [PillNavBar].
+
 class NavBarButton extends StatelessWidget {
   const NavBarButton({
     super.key,
@@ -242,8 +242,8 @@ class NavBarButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// When false the button is invisible and untappable but still takes up
-  /// its slot, so the other buttons do not move. Changing it animates.
+  
+  
   final bool visible;
 
   @override
@@ -294,7 +294,7 @@ class NavBarButton extends StatelessWidget {
   }
 }
 
-/// The round blue button in the middle of [PillNavBar].
+
 class NavBarCenterButton extends StatelessWidget {
   const NavBarCenterButton({
     super.key,

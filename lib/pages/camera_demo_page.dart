@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Camera demo placeholder page.
-/// Sits in the slot where the Admin page used to appear.
-/// Tapping the button shows a "coming soon" snackbar until
-/// real camera functionality is wired up.
+
+
+
+
 class CameraDemoPage extends StatelessWidget {
   const CameraDemoPage({super.key});
 

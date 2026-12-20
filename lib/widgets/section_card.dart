@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A catalog card: title + description + live demo + code sample.
+
 class SectionCard extends StatelessWidget {
   final String title;
   final String description;
@@ -43,7 +43,7 @@ class SectionCard extends StatelessWidget {
   }
 }
 
-/// Dark monospace box for showing a short usage example.
+
 class CodeBlock extends StatelessWidget {
   final String code;
 

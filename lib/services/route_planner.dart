@@ -3,19 +3,19 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/route.dart';
 
-/// Plans a journey across the jeepney network.
-///
-/// The real work is collecting the route polylines; this code is the simple
-/// part. Algorithm:
-///
-///   1. Direct ride — a single route passing within ~300 m of both the
-///      origin and the destination.
-///   2. One transfer — two routes that share a stop or pass within ~300 m of
-///      each other, with a walk to each.
-///   3. Fallback — walk the whole way.
-///
-/// Fares are computed from distance travelled along the route, not from a
-/// road graph.
+
+
+
+
+
+
+
+
+
+
+
+
+
 class RoutePlanner {
   static const double _walkThresholdM = 300;
   static const double _transferThresholdM = 300;
@@ -26,7 +26,7 @@ class RoutePlanner {
 
   RoutePlanner(this.routes);
 
-  /// Plan a journey between two points.
+  
   Journey plan(Waypoint origin, Waypoint destination) {
     final direct = _direct(origin, destination);
     if (direct != null) return direct;
@@ -62,7 +62,7 @@ class RoutePlanner {
     return null;
   }
 
-  /// Two routes with a shared stop or close approach.
+  
   Journey? _oneTransfer(Waypoint origin, Waypoint destination) {
     final o = origin.point;
     final d = destination.point;
@@ -100,7 +100,7 @@ class RoutePlanner {
     return null;
   }
 
-  /// Closest point on [route]'s polyline to [point].
+  
   LatLng _closestOnRoute(LatLng point, JeepneyRoute route) {
     var best = route.polyline.first;
     var bestDist = double.infinity;
@@ -114,7 +114,7 @@ class RoutePlanner {
     return best;
   }
 
-  /// Where two routes come closest to each other (the transfer point).
+  
   LatLng? _transferPoint(JeepneyRoute a, JeepneyRoute b) {
     LatLng? best;
     var bestDist = double.infinity;
@@ -160,8 +160,8 @@ class RoutePlanner {
   }
 }
 
-/// Shared route-planning state, held at the app root so the Home search and
-/// the route page can read and write the same plan.
+
+
 class RouteState {
   final RoutePlanner planner;
   final ValueNotifier<Journey?> current = ValueNotifier<Journey?>(null);

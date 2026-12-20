@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../widgets/section_card.dart';
 
-/// Scrollable widget catalog shown on the Demo tab.
-/// Each card shows the widget name, what it is and when to use it,
-/// a live demo, and a short code sample.
+
+
+
 class DemoGallery extends StatefulWidget {
   const DemoGallery({super.key});
 

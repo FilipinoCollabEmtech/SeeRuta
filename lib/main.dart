@@ -21,9 +21,11 @@ import 'widgets/grave_particles.dart';
 import 'widgets/konami.dart';
 import 'widgets/pill_nav_bar.dart';
 
+const String kAppVersion = '1.0.0';
+
 void main() {
-  // Load MapLibre's native engine while Flutter boots, instead of making the
-  // first map frame wait for it.
+  
+  
   unawaited(MapLibreMap.preWarm());
   runApp(const MyApp());
 }
@@ -52,12 +54,12 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Startup gate: keeps the static [LoadingScreen] on screen while the route
-/// catalogue loads and the map assets are prepared. The shell is mounted
-/// behind the screen as soon as the catalogue is ready, so the map can
-/// initialise out of sight; the screen stays for at least three seconds, then
-/// fades away over the ready map. Permissions are not asked here — each
-/// feature (locate, scanner, Assistant mic) requests its own when used.
+
+
+
+
+
+
 class StartupScreen extends StatefulWidget {
   const StartupScreen({super.key});
 
@@ -67,24 +69,24 @@ class StartupScreen extends StatefulWidget {
 
 class _StartupScreenState extends State<StartupScreen>
     with SingleTickerProviderStateMixin {
-  /// Minimum time the white screen stays up, counted from the first frame.
-  /// It is the window in which the map behind the screen finishes loading and
-  /// its first render; no permission prompts run during it.
+  
+  
+  
   static const Duration _minimumSplash = Duration(seconds: 3);
 
-  /// Fade-out over the map once the minimum is over and the app is ready.
+  
   static const Duration _splashFadeDuration = Duration(milliseconds: 350);
 
   RouteState? _routes;
-  /// Startup is complete: the shell takes input and the splash starts to go.
+  
   bool _splashDone = false;
-  /// The fade has finished; the splash is gone from the tree.
+  
   bool _splashRemoved = false;
 
-  /// 1 = solid splash, 0 = gone. Driven explicitly rather than with
-  /// [AnimatedOpacity] so the first boot always fades: when the catalogue and
-  /// map assets resolve inside the minimum window, an implicit animation is
-  /// created already at its end value and would skip the transition entirely.
+  
+  
+  
+  
   late final AnimationController _splashFade = AnimationController(
     vsync: this,
     duration: _splashFadeDuration,
@@ -111,12 +113,12 @@ class _StartupScreenState extends State<StartupScreen>
   }
 
   Future<void> _start() async {
-    // Paint the white screen before the shell mounts.
+    
     await WidgetsBinding.instance.endOfFrame;
     final minimumSplash = Future<void>.delayed(_minimumSplash);
-    // Load the catalogue and prepare the offline map (first run copies the
-    // MBTiles) behind the same screen. No permission prompts here: the
-    // locate button, scanner and Assistant each ask when they are used.
+    
+    
+    
     final routesFuture = RouteLoader.load();
     final mapFuture = _prepareMapAssets();
 
@@ -124,34 +126,34 @@ class _StartupScreenState extends State<StartupScreen>
     try {
       routes = await routesFuture;
     } catch (error) {
-      // Never leave the user on the loading screen because of the database.
+      
       debugPrint('Route catalogue failed to load: $error');
       routes = const [];
     }
     if (!mounted) return;
-    // Mount the shell now rather than after the splash: HomePage builds the
-    // MapLibre view and loads the style behind the white screen.
+    
+    
     setState(() => _routes = RouteState(RoutePlanner(routes)));
 
     await mapFuture;
     await minimumSplash;
     if (!mounted) return;
-    // From here taps behind the screen reach the map, which is already built.
+    
     setState(() => _splashDone = true);
-    // Paint one frame with the solid splash on top, then fade. Without this
-    // frame the splash could be revealed and dismissed inside one frame.
+    
+    
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     _splashFade.reverse(from: 1);
   }
 
-  /// Copies the MBTiles/glyphs and writes style.json so the home page's map
-  /// has nothing left to do when it opens.
+  
+  
   Future<void> _prepareMapAssets() async {
     try {
       await OfflineMapAssets.prepare();
     } catch (error) {
-      // HomePage retries and shows the error on the map itself.
+      
       debugPrint('Offline map preparation failed at startup: $error');
     }
   }
@@ -160,8 +162,8 @@ class _StartupScreenState extends State<StartupScreen>
   Widget build(BuildContext context) {
     final routes = _routes;
     if (routes == null) return const LoadingScreen();
-    // HomeScreen keeps the same slot in the stack while the splash is up, so
-    // revealing it does not rebuild the map that is already alive underneath.
+    
+    
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -170,8 +172,8 @@ class _StartupScreenState extends State<StartupScreen>
           child: HomeScreen(routes: routes),
         ),
         if (!_splashRemoved)
-          // While the splash is solid it absorbs taps meant for the shell;
-          // once it starts fading, taps fall through to the map being revealed.
+          
+          
           IgnorePointer(
             ignoring: _splashDone,
             child: AbsorbPointer(
@@ -186,13 +188,13 @@ class _StartupScreenState extends State<StartupScreen>
   }
 }
 
-/// App shell: tab content with animated page switches,
-/// floating bottom bar + slide-in drawer for navigation.
-/// The Admin tab stays hidden until the Konami code breaks it out.
+
+
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.routes});
 
-  /// Catalogue loaded behind the loading screen in [StartupScreen].
+  
   final RouteState routes;
 
   @override
@@ -201,9 +203,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin {
-  // Page indices: 0 = Home, 1 = Camera demo (placeholder),
-  // 2 = Profile normally, Admin after Konami unlock replaces Profile,
-  // 3 = Barangay route.
+  
+  
+  
   static const int _homePage = 0;
   static const int _cameraDemoPage = 1;
   static const int _profileSlot = 2;
@@ -211,17 +213,19 @@ class _HomeScreenState extends State<HomeScreen>
 
   int _destIndex = _homePage;
   bool _adminUnlocked = false;
-  /// Debug switch (Admin tab) that shows zoom info on the Home map.
+  
   final ValueNotifier<bool> _showZoomInfo = ValueNotifier<bool>(false);
-  /// Live debug stats shown on the Admin page (tile gate, cache, etc.).
+  
   final ValueNotifier<Map<String, String>> _debugStats =
       ValueNotifier<Map<String, String>>({});
-  /// Bumped when the Admin panel requests a map style rebuild; HomePage listens.
+  
   final ValueNotifier<int> _rebuildStyleKey = ValueNotifier<int>(0);
-  /// Bumped by the bar's locate button; HomePage centres on the user.
+  
   final ValueNotifier<int> _locateRequests = ValueNotifier<int>(0);
 
-  /// Individual layer visibility toggles (Admin -> each page).
+  final ValueNotifier<bool> _homeActive = ValueNotifier<bool>(true);
+
+  
   final ValueNotifier<bool> _showVectorTiles = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _showCebuBoundary = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _showCebuArrow = ValueNotifier<bool>(true);
@@ -238,35 +242,35 @@ class _HomeScreenState extends State<HomeScreen>
   bool _rising = false;
   bool _revealing = false;
 
-  /// Drives the tab switch: at 0 the incoming page is just offscreen, at 1 it
-  /// covers the screen and the outgoing page is gone.
+  
+  
   late final AnimationController _slideController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),
     value: 1,
   );
-  /// Page the last switch landed on.
+  
   int _currentPage = _homePage;
-  /// Page sliding out mid-switch; null once the switch has settled.
+  
   int? _leavingPage;
-  /// Whether the incoming page comes from the right (moving forward in
-  /// [_tabOrder]).
+  
+  
   bool _forward = true;
-  /// Pages currently in the tree: the map page, which is always kept mounted,
-  /// plus whichever page is on screen or sliding. Other pages are dropped once
-  /// they have slid out, so reopening one builds it fresh instead of keeping
-  /// its widgets (camera, lists) alive in the background.
+  
+  
+  
+  
   final Set<int> _builtPages = {_homePage};
 
-  /// Built page widgets, so a tab switch only has to move existing pages.
-  /// [_buildPageStack] reruns on every frame of the slide animation; handing
-  /// Flutter the same widget instance lets it skip rebuilding the page
-  /// subtrees (the map page above all) and just move their layers.
+  
+  
+  
+  
   final Map<int, Widget> _pageWidgets = {};
 
-  /// Left-to-right order of the bar. It is not the page index order: Barangays
-  /// (3) sits second in the bar while Camera (1) sits fourth, and the slide
-  /// direction has to follow what the user sees.
+  
+  
+  
   static const List<int> _tabOrder = [
     _homePage,
     _barangayPage,
@@ -289,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen>
     RouteFocus.tabRequest.addListener(_onTabRequest);
   }
 
-  /// The scanner asks for the home tab after it announces a route.
+  
   void _onTabRequest() {
     final page = RouteFocus.tabRequest.value;
     if (page == null || !mounted) return;
@@ -317,6 +321,7 @@ class _HomeScreenState extends State<HomeScreen>
     _mapMotion.dispose();
     _rebuildStyleKey.dispose();
     _locateRequests.dispose();
+    _homeActive.dispose();
     super.dispose();
   }
 
@@ -324,13 +329,13 @@ class _HomeScreenState extends State<HomeScreen>
     if (_konami.completed) _startReveal();
   }
 
-  /// Animated switch to a page (0 Home, 1 Camera, 2 Profile/Admin,
-  /// 3 Barangays).
-  /// While Admin is locked, tapping Home/Profile secretly feeds
-  /// the Konami inputs B/A.
+  
+  
+  
+  
   void _goTo(int page) {
-    // Re-tapping the active tab is a no-op: ignore it so stray
-    // double-taps can't corrupt the secret sequence.
+    
+    
     if (!_adminUnlocked && page != _destIndex) {
       _konami.add(page == _homePage ? 'b' : 'a');
     }
@@ -338,19 +343,19 @@ class _HomeScreenState extends State<HomeScreen>
     _slideTo(page);
   }
 
-  /// Slides [page] in from the right when its tab sits to the right of the
-  /// current one, and from the left when it sits to the left, pushing the
-  /// current page out the opposite way. Only those two pages take part, so a
-  /// jump from Home to Profile no longer builds the pages in between (the
-  /// camera used to start up on the way past it).
+  
+  
+  
+  
+  
   Future<void> _slideTo(
     int page, {
     Duration duration = const Duration(milliseconds: 300),
     Curve curve = Curves.easeInOut,
   }) async {
     if (page == _destIndex && _leavingPage == null) return;
-    // Tapped while a switch is still running: land that switch first, then
-    // start the new one from the page that is already fully open.
+    
+    
     if (_leavingPage != null) {
       _slideController.stop();
       _currentPage = _destIndex;
@@ -370,9 +375,10 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _currentPage = page;
       _leavingPage = null;
-      // Only the map page lives on. The page that just slid out — and any page
-      // left behind by an interrupted switch — is disposed here, offscreen, so
-      // its next visit starts from a clean state.
+      _homeActive.value = page == _homePage;
+      
+      
+      
       _builtPages.removeWhere((p) {
         if (p == _homePage || p == page) return false;
         _pageWidgets.remove(p);
@@ -381,28 +387,28 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  /// Secret unlocked: shake, pause, then Admin rises from below in a
-  /// burst of gray debris, replacing Profile in the slot.
+  
+  
   Future<void> _startReveal() async {
     if (_revealing || _adminUnlocked) return;
     _revealing = true;
     _konami.reset();
     try {
-      // Phase 1: shake, then stop.
+      
       setState(() => _shaking = true);
       await _shakeController.forward(from: 0);
       setState(() => _shaking = false);
       await Future.delayed(const Duration(milliseconds: 200));
-      // Phase 2: Admin rises like a zombie + gray debris, replacing Profile.
+      
       setState(() => _rising = true);
       await _slideTo(
         _profileSlot,
         duration: const Duration(milliseconds: 1400),
         curve: const ZombieLurch(),
       );
-      // Phase 3: Admin broke free — restore its tab in the Profile slot.
-      // The slot's cached page is the Profile page, so drop it to let the
-      // next build construct the Admin page.
+      
+      
+      
       _pageWidgets.remove(_profileSlot);
       setState(() {
         _rising = false;
@@ -426,7 +432,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The map runs behind the floating bar, other pages must stay above it.
+  
   Widget _aboveBar(Widget page) => Builder(
         builder: (context) => Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
@@ -434,8 +440,8 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
 
-  /// Builds a page by index. Pages are only constructed when opened; only the
-  /// map page stays in [_builtPages] after it has been shown.
+  
+  
   Widget _pageAt(int index) =>
       _pageWidgets.putIfAbsent(index, () => _buildPage(index));
 
@@ -454,6 +460,7 @@ class _HomeScreenState extends State<HomeScreen>
           rebuildStyleKey: _rebuildStyleKey,
           locateRequest: _locateRequests,
           routes: widget.routes,
+          homeActive: _homeActive,
         );
       case _cameraDemoPage:
         return _aboveBar(const CodeScanPage());
@@ -495,13 +502,13 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  /// One page of the stack, shifted sideways without being laid out again.
+  
   Widget _pageLayer(int index, Offset offset, {required bool interactive}) {
     return FractionalTranslation(
-      // Stable key: Stack children are matched by position, and the layer
-      // order changes while a switch runs (parked, outgoing, incoming). Without
-      // the key the always-mounted map page would be torn down and rebuilt
-      // whenever it changed slot, losing the map on the way back to Home.
+      
+      
+      
+      
       key: ValueKey<int>(index),
       translation: offset,
       child: IgnorePointer(
@@ -514,9 +521,9 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The two pages involved in a switch (outgoing under, incoming over) plus
-  /// any other live page parked fully offscreen — normally only the map while
-  /// another tab is open.
+  
+  
+  
   Widget _buildPageStack() {
     final t = _slideController.value;
     final direction = _forward ? 1.0 : -1.0;
@@ -537,11 +544,11 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      extendBody: true, // let the map flow behind the floating bar
+      extendBody: true, 
       drawer: NavigationDrawer(
         onDestinationSelected: (i) {
           Navigator.pop(context);
-          // Drawer entries: 0 = Home, 1 = Profile slot (Admin after Konami).
+          
           _goTo(i == 0 ? _homePage : _profileSlot);
         },
         children: [
@@ -580,10 +587,11 @@ class _HomeScreenState extends State<HomeScreen>
             title: const Text('Researcher (record route)'),
             onTap: () {
               Navigator.pop(context);
-              Navigator.push(
+              _homeActive.value = false;
+              unawaited(Navigator.push<void>(
                 context,
                 MaterialPageRoute(builder: (_) => const ResearcherPage()),
-              );
+              ).then((_) => _homeActive.value = _currentPage == _homePage));
             },
           ),
           ListTile(
@@ -594,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen>
               showAboutDialog(
                 context: context,
                 applicationName: 'SeeRuta',
-                applicationVersion: '1.0.0',
+                applicationVersion: kAppVersion,
               );
             },
           ),
@@ -629,15 +637,15 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
       ),
-      // Floating rounded bar: two buttons, raised middle button, two buttons.
+      
       bottomNavigationBar: PillNavBar(
-        // brightness: Brightness.dark, // uncomment to preview the dark colors
+        
         center: NavBarCenterButton(
           icon: Icons.my_location,
           tooltip: 'Show my location',
           onPressed: () {
-            // The user dot only exists on the Home map, so reveal it first.
-            // Use _slideTo directly: this must not feed the Konami sequence.
+            
+            
             if (_destIndex != _homePage) _slideTo(_homePage);
             _locateRequests.value++;
           },
@@ -666,7 +674,7 @@ class _HomeScreenState extends State<HomeScreen>
             selected: _destIndex == _cameraDemoPage,
             onTap: () => _goTo(_cameraDemoPage),
           ),
-          // Admin replaces Profile in this slot after the Konami unlock.
+          
           _adminUnlocked
               ? NavBarButton(
                   icon: Icons.admin_panel_settings_outlined,

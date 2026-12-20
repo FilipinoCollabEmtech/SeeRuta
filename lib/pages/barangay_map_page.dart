@@ -6,8 +6,8 @@ import '../models/barangay.dart';
 import '../services/barangay_service.dart';
 import 'offline_map_assets.dart';
 
-/// Barangay territory map using the same offline MapLibre map as the Home tab.
-/// Uses a single GeoJSON source + layers for GPU-accelerated rendering.
+
+
 class BarangayMapPage extends StatefulWidget {
   const BarangayMapPage({super.key});
 
@@ -25,7 +25,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
   bool _loading = true;
   String? _error;
 
-  // GeoJSON source + highlight tracking.
+  
   bool _layersAdded = false;
   ml.Fill? _highlightFill;
   ml.Line? _highlightLine;
@@ -63,15 +63,15 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
     _addLayers();
   }
 
-  /// Build a GeoJSON FeatureCollection from all barangays and add it as a
-  /// single source + fill/line/symbol layers. This is GPU-accelerated and
-  /// much faster than adding 80 individual annotation objects.
+  
+  
+  
   Future<void> _addLayers() async {
     final c = _controller;
     if (c == null || _service.all.isEmpty || _layersAdded) return;
     _layersAdded = true;
 
-    // Build GeoJSON.
+    
     final features = <Map<String, dynamic>>[];
     const colors = [
       '#3366CC', '#33AA33', '#CC6633', '#CC3333',
@@ -107,7 +107,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
 
     await c.addGeoJsonSource('barangays', geojson);
 
-    // Fill layer.
+    
     await c.addFillLayer(
       'barangays',
       'barangay-fill',
@@ -117,7 +117,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
       ),
     );
 
-    // Border layer.
+    
     await c.addLineLayer(
       'barangays',
       'barangay-border',
@@ -128,7 +128,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
       ),
     );
 
-    // Label layer (name + city for all barangays).
+    
     await c.addSymbolLayer(
       'barangays',
       'barangay-label',
@@ -170,7 +170,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
     final c = _controller;
     if (c == null) return;
 
-    // Remove old highlight.
+    
     if (_highlightFill != null) {
       await c.removeFill(_highlightFill!);
       _highlightFill = null;
@@ -180,7 +180,7 @@ class _BarangayMapPageState extends State<BarangayMapPage> {
       _highlightLine = null;
     }
 
-    // Add new highlight.
+    
     final code = _selectedCode;
     if (code == null) return;
     final b = _service.all.firstWhere((x) => x.code == code,

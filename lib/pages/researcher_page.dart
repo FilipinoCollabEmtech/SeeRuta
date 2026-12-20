@@ -11,11 +11,11 @@ import '../models/route.dart';
 import '../services/route_loader.dart';
 import 'offline_map_assets.dart';
 
-/// Researcher tool: ride a jeepney, select its code, hit Record, and the app
-/// logs every GPS fix as an ordered polyline. Stop when done, then copy the
-/// exported JSON straight into `assets/data/jeepney_routes.json`.
-///
-/// Uses the same offline MapLibre map as the Home tab.
+
+
+
+
+
 class ResearcherPage extends StatefulWidget {
   const ResearcherPage({super.key});
 
@@ -25,7 +25,7 @@ class ResearcherPage extends StatefulWidget {
 
 class _ResearcherPageState extends State<ResearcherPage> {
   final List<LatLng> _recorded = [];
-  final List<int> _stopIndices = []; // indices into _recorded
+  final List<int> _stopIndices = []; 
 
   OfflineMapPaths? _paths;
   ml.MapLibreMapController? _controller;
@@ -38,10 +38,16 @@ class _ResearcherPageState extends State<ResearcherPage> {
   bool _recording = false;
   String? _status;
   StreamSubscription<Position>? _sub;
-  double _bearing = 0;
+  final ValueNotifier<double> _bearingNotifier = ValueNotifier<double>(0);
   DateTime? _startedAt;
   Timer? _timer;
   String _elapsed = '00:00';
+
+  double _cumulativeDistanceM = 0;
+  LatLng? _lastFix;
+
+  static const String _trackSrc = 'researcher-track';
+  static const String _trackLayer = 'researcher-track-line';
 
   @override
   void initState() {
@@ -72,6 +78,56 @@ class _ResearcherPageState extends State<ResearcherPage> {
 
   void _onMapCreated(ml.MapLibreMapController controller) {
     _controller = controller;
+    _addTrackLayer();
+  }
+
+  Future<void> _addTrackLayer() async {
+    final c = _controller;
+    if (c == null) return;
+    try {
+      await c.addGeoJsonSource(_trackSrc, _emptyTrack());
+      await c.addLineLayer(
+        _trackSrc,
+        _trackLayer,
+        ml.LineLayerProperties(
+          lineColor: '#FF0000',
+          lineWidth: 4.0,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Researcher: track layer setup failed: $e');
+    }
+  }
+
+  static Map<String, dynamic> _emptyTrack() => {
+        'type': 'FeatureCollection',
+        'features': <dynamic>[],
+      };
+
+  Map<String, dynamic> _trackGeoJson() => {
+        'type': 'FeatureCollection',
+        'features': [
+          {
+            'type': 'Feature',
+            'properties': <String, dynamic>{},
+            'geometry': {
+              'type': 'LineString',
+              'coordinates': [
+                for (final p in _recorded) [p.longitude, p.latitude],
+              ],
+            },
+          },
+        ],
+      };
+
+  Future<void> _refreshTrack() async {
+    final c = _controller;
+    if (c == null) return;
+    try {
+      await c.setGeoJsonSource(_trackSrc, _trackGeoJson());
+    } catch (e) {
+      debugPrint('Researcher: track update failed: $e');
+    }
   }
 
   Future<void> _toggleRecording() async {
@@ -89,18 +145,20 @@ class _ResearcherPageState extends State<ResearcherPage> {
       final req = await Geolocator.requestPermission();
       if (req == LocationPermission.denied ||
           req == LocationPermission.deniedForever) {
-        setState(() => _status = 'Location permission denied.');
+        if (mounted) setState(() => _status = 'Location permission denied.');
         return;
       }
     }
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      setState(() => _status = 'Turn on device location services.');
+      if (mounted) setState(() => _status = 'Turn on device location services.');
       return;
     }
 
     _recorded.clear();
     _stopIndices.clear();
+    _cumulativeDistanceM = 0;
+    _lastFix = null;
     _startedAt = DateTime.now();
     _elapsed = '00:00';
     _timer?.cancel();
@@ -125,17 +183,20 @@ class _ResearcherPageState extends State<ResearcherPage> {
     _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
       (pos) {
         final pt = LatLng(pos.latitude, pos.longitude);
-        setState(() {
-          _recorded.add(pt);
-          _status = 'Recording… ${_recorded.length} fixes';
-        });
-        _updateOverlays();
+        final previous = _lastFix;
+        if (previous != null) _cumulativeDistanceM += _haversine(previous, pt);
+        _lastFix = pt;
+        _recorded.add(pt);
+        _refreshTrack();
+        if (mounted) {
+          setState(() => _status = 'Recording… ${_recorded.length} fixes');
+        }
         _controller?.animateCamera(
           ml.CameraUpdate.newLatLng(ml.LatLng(pt.latitude, pt.longitude)),
         );
       },
       onError: (Object e) {
-        setState(() => _status = 'GPS error: $e');
+        if (mounted) setState(() => _status = 'GPS error: $e');
       },
     );
   }
@@ -153,25 +214,38 @@ class _ResearcherPageState extends State<ResearcherPage> {
 
   Future<void> _markStop() async {
     if (_recorded.isEmpty) {
-      setState(() => _status = 'No fixes recorded yet.');
+      if (mounted) setState(() => _status = 'No fixes recorded yet.');
       return;
     }
     final idx = _recorded.length - 1;
     if (_stopIndices.contains(idx)) {
-      setState(() => _status = 'Already marked this point as a stop.');
+      if (mounted) setState(() => _status = 'Already marked this point as a stop.');
       return;
     }
     setState(() {
       _stopIndices.add(idx);
       _status = 'Stop #${_stopIndices.length} marked.';
     });
-    await _updateOverlays();
+    final c = _controller;
+    if (c != null) {
+      try {
+        final sc = await c.addCircle(ml.CircleOptions(
+          geometry: ml.LatLng(_recorded[idx].latitude, _recorded[idx].longitude),
+          circleRadius: 10.0,
+          circleColor: '#00FF00',
+          circleStrokeWidth: 2.0,
+          circleStrokeColor: '#FFFFFF',
+        ));
+        _stopCircles.add(sc);
+      } catch (e) {
+        debugPrint('Researcher: stop marker failed: $e');
+      }
+    }
   }
 
   Future<void> _updateOverlays() async {
     final c = _controller;
     if (c == null) return;
-
     if (_recordedLine != null) {
       await c.removeLine(_recordedLine!);
       _recordedLine = null;
@@ -184,45 +258,10 @@ class _ResearcherPageState extends State<ResearcherPage> {
       await c.removeCircle(sc);
     }
     _stopCircles.clear();
-
-    if (_recorded.length >= 2) {
-      _recordedLine = await c.addLine(ml.LineOptions(
-        geometry: _recorded.map((p) => ml.LatLng(p.latitude, p.longitude)).toList(),
-        lineColor: '#FF0000',
-        lineWidth: 4.0,
-      ));
-    }
-    if (_recorded.isNotEmpty) {
-      _currentCircle = await c.addCircle(ml.CircleOptions(
-        geometry: ml.LatLng(_recorded.last.latitude, _recorded.last.longitude),
-        circleRadius: 8.0,
-        circleColor: '#FF0000',
-        circleStrokeWidth: 2.0,
-        circleStrokeColor: '#FFFFFF',
-      ));
-    }
-    for (final idx in _stopIndices) {
-      if (idx < _recorded.length) {
-        final sc = await c.addCircle(ml.CircleOptions(
-          geometry: ml.LatLng(_recorded[idx].latitude, _recorded[idx].longitude),
-          circleRadius: 10.0,
-          circleColor: '#00FF00',
-          circleStrokeWidth: 2.0,
-          circleStrokeColor: '#FFFFFF',
-        ));
-        _stopCircles.add(sc);
-      }
-    }
+    await _refreshTrack();
   }
 
-  double get _totalDistanceM {
-    if (_recorded.length < 2) return 0;
-    var total = 0.0;
-    for (var i = 0; i < _recorded.length - 1; i++) {
-      total += _haversine(_recorded[i], _recorded[i + 1]);
-    }
-    return total;
-  }
+  double get _totalDistanceM => _cumulativeDistanceM;
 
   double _haversine(LatLng a, LatLng b) {
     const r = 6371000.0;
@@ -266,7 +305,7 @@ class _ResearcherPageState extends State<ResearcherPage> {
 
   Future<void> _showExport() async {
     if (_recorded.isEmpty) {
-      setState(() => _status = 'Nothing recorded yet.');
+      if (mounted) setState(() => _status = 'Nothing recorded yet.');
       return;
     }
     final json = _exportJson();
@@ -293,32 +332,22 @@ class _ResearcherPageState extends State<ResearcherPage> {
 
   Future<void> _clear() async {
     await _stop();
-    if (_controller != null) {
-      if (_recordedLine != null) {
-        await _controller!.removeLine(_recordedLine!);
-        _recordedLine = null;
-      }
-      if (_currentCircle != null) {
-        await _controller!.removeCircle(_currentCircle!);
-        _currentCircle = null;
-      }
-      for (final sc in _stopCircles) {
-        await _controller!.removeCircle(sc);
-      }
-      _stopCircles.clear();
-    }
     setState(() {
       _recorded.clear();
       _stopIndices.clear();
+      _cumulativeDistanceM = 0;
+      _lastFix = null;
       _status = 'Cleared.';
       _elapsed = '00:00';
     });
+    await _updateOverlays();
   }
 
   @override
   void dispose() {
     _sub?.cancel();
     _timer?.cancel();
+    _bearingNotifier.dispose();
     super.dispose();
   }
 
@@ -447,12 +476,12 @@ class _ResearcherPageState extends State<ResearcherPage> {
                         rotateGesturesEnabled: true,
                         trackCameraPosition: true,
                         onCameraMove: (camera) {
-                          if (mounted && camera.bearing != _bearing) {
-                            setState(() => _bearing = camera.bearing);
+                          if (camera.bearing != _bearingNotifier.value) {
+                            _bearingNotifier.value = camera.bearing;
                           }
                         },
                       ),
-                // Custom compass overlay.
+                
                 Positioned(
                   top: 12,
                   right: 12,
@@ -477,10 +506,15 @@ class _ResearcherPageState extends State<ResearcherPage> {
                       },
                       child: Padding(
                         padding: const EdgeInsets.all(10),
-                        child: Transform.rotate(
-                          angle: -_bearing * 3.141592653589793 / 180,
-                          child: const Icon(Icons.explore,
-                              size: 24, color: Colors.black87),
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _bearingNotifier,
+                            builder: (context, bearing, _) => Transform.rotate(
+                              angle: -bearing * 3.141592653589793 / 180,
+                              child: const Icon(Icons.explore,
+                                  size: 24, color: Colors.black87),
+                            ),
+                          ),
                         ),
                       ),
                     ),

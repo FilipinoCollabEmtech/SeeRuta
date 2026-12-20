@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/barangay_service.dart';
 import '../widgets/konami.dart';
 
-/// Profile tab: shows the barangays the user has marked as "seen"
-/// along with their notes, plus a Konami-code unlock pad.
+
+
 class ProfilePage extends StatefulWidget {
   final KonamiController konami;
 
@@ -93,7 +93,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               )),
         const SizedBox(height: 24),
-        // Konami unlock pad.
+        
         const Text('Konami unlock', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Row(

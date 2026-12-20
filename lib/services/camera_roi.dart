@@ -2,22 +2,22 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 
-/// An upright RGB crop of a camera frame, ready for an OCR model.
+
 class RoiFrame {
   const RoiFrame(this.rgb, this.width, this.height);
 
-  /// Tightly packed RGB888, `width * height * 3` bytes.
+  
   final Uint8List rgb;
   final int width;
   final int height;
 }
 
-/// Extracts a centred strip of the frame and rotates it upright.
-///
-/// The scanner's reticle sits in the middle of the preview, so sampling that
-/// same region means what the user frames is what the model reads — no text
-/// detector needed. [rotationDegrees] is the clockwise rotation that makes the
-/// raw sensor frame upright (the same value handed to ML Kit).
+
+
+
+
+
+
 RoiFrame? extractUprightRoi(
   CameraImage image, {
   required int rotationDegrees,
@@ -27,10 +27,10 @@ RoiFrame? extractUprightRoi(
 }) {
   final planes = image.planes;
   if (planes.isEmpty) return null;
-  // Two layouts reach us in practice: YUV_420_888 (three planes) and NV21
-  // (a single buffer, Y then interleaved V/U). Android's CameraX backend hands
-  // over the second, and requiring three planes meant the recognizer silently
-  // received no frame at all — the scanner sat on "Loading model..." forever.
+  
+  
+  
+  
   final singlePlane = planes.length == 1;
   if (!singlePlane && planes.length < 3) return null;
 
@@ -98,7 +98,7 @@ RoiFrame? extractUprightRoi(
       final int cb;
       final int cr;
       if (singlePlane) {
-        // NV21: full-size Y plane, then V/U interleaved at half resolution.
+        
         final p = y.bytes;
         final yIdx = ry * yStride + rx * yPix;
         final uvBase = yStride * rawH;
@@ -115,8 +115,8 @@ RoiFrame? extractUprightRoi(
         cr = vi < v!.bytes.length ? v.bytes[vi] : 128;
       }
 
-      // YUV_420_888 / NV21 are limited range (16-235); convert to full-range
-      // sRGB, which is what the recognition model was trained on.
+      
+      
       final c = (yv - 16).clamp(0, 255).toDouble();
       final d = (cb - 128).toDouble();
       final e = (cr - 128).toDouble();

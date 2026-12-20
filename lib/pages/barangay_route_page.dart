@@ -10,7 +10,7 @@ import '../services/barangay_service.dart';
 import 'cebu_boundary_layer.dart' show kCebuOutline;
 import 'offline_map_assets.dart';
 
-/// Route-aware barangay map using the same offline MapLibre map as Home.
+
 class BarangayRoutePage extends StatefulWidget {
   const BarangayRoutePage({
     super.key,
@@ -53,6 +53,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     super.initState();
     _prepareMap();
     _service.barangays.addListener(_rebuildOnRoute);
+    widget.showBarangayLabels.addListener(_onLabelsToggle);
     _load();
   }
 
@@ -110,7 +111,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     } catch (e) {
       debugPrint('Failed to add boundary mask: $e');
     }
-    // Now that the style is ready, add barangay layers if service has loaded.
+    
     _tryAddBarangayLayers();
   }
 
@@ -169,7 +170,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     _layersAdded = true;
 
     try {
-      // Build GeoJSON.
+      
       final features = <Map<String, dynamic>>[];
       for (final b in _service.all) {
         for (final part in b.parts) {
@@ -230,7 +231,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     final c = _controller;
     if (c == null) return;
 
-    // Remove old highlights.
+    
     for (final f in _highlightFills.values) { await c.removeFill(f); }
     for (final l in _highlightLines.values) { await c.removeLine(l); }
     for (final s in _labelSymbols) { await c.removeSymbol(s); }
@@ -238,7 +239,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     _highlightLines.clear();
     _labelSymbols.clear();
 
-    // Add highlight for on-route barangays.
+    
     for (final b in _onRoute) {
       for (final part in b.parts) {
         final mlPart = part.map((p) => ml.LatLng(p.latitude, p.longitude)).toList();
@@ -256,7 +257,8 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
         ));
         _highlightLines['${b.code}_${part.hashCode}'] = line;
       }
-      // Add name label at centroid.
+      
+      if (!widget.showBarangayLabels.value) continue;
       final symbol = await c.addSymbol(ml.SymbolOptions(
         geometry: ml.LatLng(b.centroid.latitude, b.centroid.longitude),
         textField: b.name,
@@ -273,16 +275,16 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     final c = _controller;
     if (c == null) return;
 
-    // Remove old route line.
+    
     if (_routeLine != null) {
       await c.removeLine(_routeLine!);
       _routeLine = null;
     }
-    // Remove old waypoint circles.
+    
     for (final wc in _waypointCircles) { await c.removeCircle(wc); }
     _waypointCircles.clear();
 
-    // Add route polyline.
+    
     if (_waypoints.length >= 2) {
       _routeLine = await c.addLine(ml.LineOptions(
         geometry: _waypoints.map((p) => ml.LatLng(p.latitude, p.longitude)).toList(),
@@ -291,7 +293,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
       ));
     }
 
-    // Add waypoint markers.
+    
     for (final wp in _waypoints) {
       final circle = await c.addCircle(ml.CircleOptions(
         geometry: ml.LatLng(wp.latitude, wp.longitude),
@@ -303,6 +305,8 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
       _waypointCircles.add(circle);
     }
   }
+
+  void _onLabelsToggle() => _updateHighlight();
 
   void _toggleAdding() {
     setState(() => _addingWaypoint = !_addingWaypoint);
@@ -338,7 +342,6 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
     final note = b.seen ? null : await _promptNote(b.name);
     if (note == null && !b.seen) return;
     await _service.setSeen(b.code, !b.seen, note: note);
-    _rebuildOnRoute();
   }
 
   Future<String?> _promptNote(String name) {
@@ -366,12 +369,13 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
           ),
         ],
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
   @override
   void dispose() {
     _service.barangays.removeListener(_rebuildOnRoute);
+    widget.showBarangayLabels.removeListener(_onLabelsToggle);
     _controller?.dispose();
     super.dispose();
   }
@@ -419,7 +423,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
                 if (_addingWaypoint) {
                   _addWaypoint(ll.LatLng(coords.latitude, coords.longitude));
                 } else {
-                  // Find tapped barangay.
+                  
                   String? hitCode;
                   for (final b in _service.all) {
                     if (b.contains(ll.LatLng(coords.latitude, coords.longitude))) {
@@ -439,19 +443,19 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
               trackCameraPosition: true,
               onCameraMove: (camera) {},
             ),
-          // Labels for on-route barangays.
+          
           ValueListenableBuilder<bool>(
             valueListenable: widget.showBarangayLabels,
             builder: (context, showLabels, _) {
               if (!showLabels || _onRoute.isEmpty) {
                 return const SizedBox.shrink();
               }
-              // Labels are handled by the map's symbol layer if added.
-              // For now, show them as a floating list.
+              
+              
               return const SizedBox.shrink();
             },
           ),
-          // Bottom sheet: seen list.
+          
           Positioned(
             bottom: 16,
             left: 16,
@@ -487,7 +491,7 @@ class _BarangayRoutePageState extends State<BarangayRoutePage> {
                         ),
                         trailing: IconButton(
                           icon: const Icon(Icons.remove_circle_outline),
-                          onPressed: () => _service.setSeen(b.code, false),
+                          onPressed: () async => await _service.setSeen(b.code, false),
                         ),
                       ),
                     ),

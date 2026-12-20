@@ -1,10 +1,10 @@
 import 'package:latlong2/latlong.dart';
 
-/// A named point of interest in Cebu City.
-///
-/// Loaded from `assets/data/landmarks.csv` (columns:
-/// `name,lat,lng,category,code,barangay,address`).  Only `name`, `lat` and
-/// `lng` are required; the rest may be blank in the source file.
+
+
+
+
+
 class Landmark {
   final String name;
   final LatLng point;

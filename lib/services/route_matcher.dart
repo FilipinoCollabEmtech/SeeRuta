@@ -3,12 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show rootBundle;
 
-/// Reference data for one route code: its two endpoints plus every place the
-/// route is documented to pass.
-///
-/// Endpoints come from commutetour.com's route-code table, landmarks from its
-/// per-route "passes along" lists (see `tools/extract_route_data.py`). This is
-/// scraped reference data, not field-verified — treat it as evidence, not truth.
+
+
+
+
+
+
 class RouteReference {
   const RouteReference({
     required this.code,
@@ -23,7 +23,7 @@ class RouteReference {
   final List<String> landmarks;
 }
 
-/// One scored candidate, with the evidence that produced the score.
+
 class RouteCandidate {
   const RouteCandidate({
     required this.code,
@@ -34,15 +34,15 @@ class RouteCandidate {
 
   final String code;
 
-  /// 0..100. 100 means the code itself was read; 85+ means several independent
-  /// landmarks agreed; below ~40 means "a word happened to overlap".
+  
+  
   final double score;
 
-  /// 0..1, penalised when the runner-up is close behind.
+  
   final double confidence;
 
-  /// Human-readable reasons, shown in the scanner so a wrong match is
-  /// debuggable instead of mysterious.
+  
+  
   final List<String> evidence;
 
   @override
@@ -50,25 +50,25 @@ class RouteCandidate {
       '(${evidence.join(', ')})';
 }
 
-/// Scores recognized text against the route catalogue using weighted evidence.
-///
-/// The core idea is that not every word is equally informative. "CEBU" appears
-/// in a third of the catalogue, so reading it proves almost nothing; "GAISANO
-/// COUNTRY MALL" appears in exactly one route, so reading it nearly decides the
-/// answer. Each key is therefore weighted by rarity (inverse document
-/// frequency) before it contributes.
+
+
+
+
+
+
+
 class RouteMatcher {
   RouteMatcher._(this._refs, this._keys);
 
   final List<RouteReference> _refs;
   final Map<String, List<_Key>> _keys;
 
-  /// Routes whose endpoint or landmark matched, best first.
+  
   static const assetPath = 'assets/data/cebu_route_landmarks.json';
 
   bool get isEmpty => _refs.isEmpty;
 
-  /// The reference data for [code], if this catalogue has it.
+  
   RouteReference? refFor(String code) {
     final upper = code.toUpperCase();
     for (final r in _refs) {
@@ -98,7 +98,7 @@ class RouteMatcher {
         ),
     ];
 
-    // ---- rarity weights -------------------------------------------------
+    
     final df = <String, int>{};
     void count(String phrase, Set<String> seen) {
       final key = normalize(phrase);
@@ -120,8 +120,8 @@ class RouteMatcher {
     double weightOf(String phrase) {
       final key = normalize(phrase);
       final n = df[key] ?? 1;
-      // ln(1 + N/df) * 2: a word in every route scores ~1.4, a word in one
-      // route scores ~7.7. Clamped so nothing dominates outright.
+      
+      
       return (math.log(1 + total / n) * 2).clamp(0.5, 8.0).toDouble();
     }
 
@@ -148,8 +148,8 @@ class RouteMatcher {
     return RouteMatcher._(refs, keys);
   }
 
-  /// Ranks every route against [text], best first. Returns an empty list when
-  /// nothing at all matched.
+  
+  
   List<RouteCandidate> rank(String text) {
     final normalized = normalize(text);
     if (normalized.isEmpty) return const [];
@@ -173,8 +173,8 @@ class RouteMatcher {
           if (evidence.length < 4) evidence.add(key.phrase);
           continue;
         }
-        // OCR mangles long words ("MINGLANIELLA" for "MINGLANILLA"), so allow
-        // a close spelling match, but only for substantial single words.
+        
+        
         if (key.phrase.contains(' ') || key.phrase.length < 5) continue;
         for (final token in tokensLong) {
           if ((token.length - key.phrase.length).abs() > 2) continue;
@@ -199,8 +199,8 @@ class RouteMatcher {
     out.sort((a, b) => b.score.compareTo(a.score));
     final top = out.take(5).toList();
 
-    // Confidence is a margin, not an absolute: 60 points means much more when
-    // the runner-up sits at 10 than when it sits at 55.
+    
+    
     for (var i = 0; i < top.length; i++) {
       final c = top[i];
       final gap = i == 0 && top.length == 1
@@ -217,7 +217,7 @@ class RouteMatcher {
     return top;
   }
 
-  /// 100 for an exact code token, less for a near-miss like `04I` vs `04L`.
+  
   double _codeScore(String code, List<String> tokens, String padded) {
     final bare = code.startsWith('0') ? code.substring(1) : code;
     for (final t in tokens) {
@@ -228,7 +228,7 @@ class RouteMatcher {
       if (t.length < 2 || t.length > 5) continue;
       if (t.length != code.length) continue;
       final r = _ratio(t, code);
-      // 0.75 is deliberately strict: 04I vs 04L is 0.67 and must NOT match.
+      
       if (r >= 0.75) best = math.max(best, 55 + 30 * r);
     }
     return best;
@@ -242,7 +242,7 @@ class _Key {
   final bool endpoint;
 }
 
-// ---- text normalisation -----------------------------------------------------
+
 
 const _diacritics = {
   'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a',
@@ -253,17 +253,17 @@ const _diacritics = {
   'ñ': 'n', 'ç': 'c',
 };
 
-/// Uppercase, strip accents, and reduce everything else to single spaces.
-///
-/// Accents matter: the dataset has "Sto Niño" and "Osmeña", but OCR and users
-/// both produce "NINO" and "OSMENA".
+
+
+
+
 String normalize(String input) {
   final buf = StringBuffer();
   for (final rune in input.toUpperCase().runes) {
     final ch = String.fromCharCode(rune);
-    // The map is lowercase, but by now everything is uppercase: "NIÑO" arrives
-    // as "NIÑO" with a capital Ñ, which is not in the table. Without the
-    // lowercase retry, ñ becomes a space and "Sto Niño" indexes as "STO NI O".
+    
+    
+    
     final flat = _diacritics[ch] ?? _diacritics[ch.toLowerCase()];
     if (flat != null) {
       buf.write(flat.toUpperCase());
@@ -279,7 +279,7 @@ String normalize(String input) {
 bool _isAlnum(int rune) =>
     (rune >= 0x30 && rune <= 0x39) || (rune >= 0x41 && rune <= 0x5A);
 
-/// Levenshtein similarity in 0..1.
+
 double _ratio(String a, String b) {
   if (a == b) return 1;
   if (a.isEmpty || b.isEmpty) return 0;

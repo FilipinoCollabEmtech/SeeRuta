@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../services/geojson.dart' show containsInAny;
 
-/// Simple bounding box for lat/lng (latlong2 0.9.x doesn't export LatLngBounds).
+
 class LatLngBounds {
   final LatLng southwest;
   final LatLng northeast;
@@ -19,31 +19,33 @@ class LatLngBounds {
   }
 }
 
-/// A single barangay with its boundary and optional user tag.
-///
-/// Geometry is held as one or more outer rings in [parts]: a Polygon feature
-/// contributes one ring, a MultiPolygon contributes one ring per part. Rings
-/// are ordered largest-first, so [polygon] is always the piece big enough to
-/// carry the label.
+
+
+
+
+
+
 class Barangay {
-  /// Display name — official PSGC name, no "Barangay" prefix.
+  
   final String name;
 
-  /// Primary key — `ADM4_PCODE`, unique across every feature in the file.
+  
   final String code;
 
-  /// City / municipality (`ADM3_EN`). Barangay names repeat across LGUs, so
-  /// this is what tells two identically-named barangays apart.
+  
+  
   final String city;
 
-  /// Outer rings, largest first. Non-empty for every loaded feature.
+  
   final List<List<LatLng>> parts;
 
   final bool seen;
   final DateTime? seenAt;
   final String? note;
 
-  const Barangay({
+  LatLngBounds? _boundsCache;
+
+  Barangay({
     required this.name,
     required this.code,
     required this.city,
@@ -53,8 +55,8 @@ class Barangay {
     this.note,
   });
 
-  /// Largest outer ring — the part that should carry the label.
-  /// Empty only for a default-constructed instance.
+  
+  
   List<LatLng> get polygon => parts.isEmpty ? const <LatLng>[] : parts.first;
 
   Barangay copyWith({
@@ -77,16 +79,19 @@ class Barangay {
     );
   }
 
-  /// Point-in-polygon (ray casting) across every part. A route can cross a
-  /// detached piece without ever touching the largest one, so all parts are
-  /// tested.
+  
+  
+  
   bool contains(LatLng point) => containsInAny(parts, point);
 
-  /// Centroid for label placement — centroid of the largest part.
+  
   LatLng get centroid => _ringCentroid(polygon);
 
-  /// Bounding box covering every part.
+  
+  
   LatLngBounds get bounds {
+    final cached = _boundsCache;
+    if (cached != null) return cached;
     double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
     for (final part in parts) {
       for (final p in part) {
@@ -96,7 +101,9 @@ class Barangay {
         maxLng = maxLng > p.longitude ? maxLng : p.longitude;
       }
     }
-    return LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
+    final computed = LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
+    _boundsCache = computed;
+    return computed;
   }
 
   static LatLng _ringCentroid(List<LatLng> ring) {
@@ -110,32 +117,34 @@ class Barangay {
   }
 }
 
-/// A planned route: ordered waypoints connected by straight lines.
+
 class RoutePlan {
   final List<LatLng> waypoints;
 
-  const RoutePlan({this.waypoints = const []});
+  RoutePlan({this.waypoints = const []});
+
+  LatLngBounds? _boundsCache;
 
   RoutePlan copyWith({List<LatLng>? waypoints}) {
     return RoutePlan(waypoints: waypoints ?? this.waypoints);
   }
 
-  /// Sample points along each segment at roughly [meters] apart and check
-  /// if any fall inside [barangay]. Returns true if the route passes through.
+  
+  
   bool passesThrough(Barangay barangay, {double sampleMeters = 50}) {
     if (waypoints.length < 2) return false;
 
-    // Quick bounding-box reject.
+    
     final routeBounds = _bounds();
     final bBounds = barangay.bounds;
     if (!routeBounds.intersects(bBounds)) return false;
 
-    // Check waypoints themselves.
+    
     for (final wp in waypoints) {
       if (barangay.contains(wp)) return true;
     }
 
-    // Sample points along each segment.
+    
     for (var i = 0; i < waypoints.length - 1; i++) {
       final a = waypoints[i];
       final b = waypoints[i + 1];
@@ -153,6 +162,8 @@ class RoutePlan {
   }
 
   LatLngBounds _bounds() {
+    final cached = _boundsCache;
+    if (cached != null) return cached;
     double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
     for (final p in waypoints) {
       minLat = minLat < p.latitude ? minLat : p.latitude;
@@ -160,7 +171,9 @@ class RoutePlan {
       minLng = minLng < p.longitude ? minLng : p.longitude;
       maxLng = maxLng > p.longitude ? maxLng : p.longitude;
     }
-    return LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
+    final computed = LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
+    _boundsCache = computed;
+    return computed;
   }
 
   static double _haversineMeters(LatLng a, LatLng b) {

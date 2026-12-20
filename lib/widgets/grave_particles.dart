@@ -2,8 +2,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Gray square debris bursting upward while the Demo page rises,
-/// like the UI is breaking apart.
+
+
 class GraveParticles extends StatefulWidget {
   const GraveParticles({super.key});
 

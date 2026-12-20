@@ -83,7 +83,7 @@ class _AdminPageState extends State<AdminPage> {
         Uri.parse(url),
         headers: {'Content-Type': 'application/json'},
         body: '{"test": true, "message": "SeeRuta admin ping"}',
-      );
+      ).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         setState(() => _appsScriptStatus = 'Sent successfully (${response.statusCode}).');
       } else {

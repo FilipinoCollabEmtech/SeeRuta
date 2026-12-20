@@ -10,12 +10,12 @@ import 'package:path_provider/path_provider.dart';
 import '../models/barangay.dart';
 import 'geojson.dart';
 
-/// Loads barangay GeoJSON and persists user "seen" tags locally.
+
 class BarangayService {
   static const _geoJsonAsset = 'assets/maps/barangays.geojson';
   static const _seenKey = 'barangay_seen.json';
 
-  /// Fallback name used where the PSGC join produced a collision.
+  
   static const _altNameKeys = ['ADM4_EN', 'name', 'brgy'];
 
   final List<Barangay> _all = [];
@@ -24,28 +24,28 @@ class BarangayService {
 
   List<Barangay> get all => List.unmodifiable(_all);
 
-  /// Load GeoJSON from assets.
-  ///
-  /// Expected shape is a GeoJSON FeatureCollection of Polygon or
-  /// MultiPolygon features carrying ADM4/PSGC properties:
-  ///
-  /// ```
-  /// "properties": {"psgc_name": "Basak Pardo", "ADM4_PCODE": "PH0702217005",
-  ///                "ADM3_EN": "Cebu City (Capital)", "psgc_code": "0730600005"}
-  /// ```
-  ///
-  /// Name resolution is `psgc_name` first. Where `psgc_code` repeats inside a
-  /// single city/municipality the PSGC join mis-mapped the record, so those
-  /// rows fall back to `ADM4_EN`, which is distinct for all of them.
-  /// The primary key is `ADM4_PCODE` — unique across all 1,203 features,
-  /// unlike `psgc_code` (3 codes shared by 7 Cebu City records).
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   Future<void> load() async {
     final raw = await rootBundle.loadString(_geoJsonAsset);
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     final features = decoded['features'] as List<dynamic>? ?? [];
 
-    // Pass 1 — read geometry and count (city, psgc_code) pairs so the
-    // colliding rows can be recognised before any name is chosen.
+    
+    
     final rows = <_Row>[];
     final collisions = <String, int>{};
 
@@ -67,7 +67,7 @@ class BarangayService {
       rows.add(_Row(props, city, psgc, parts));
     }
 
-    // Pass 2 — resolve names and build the model.
+    
     final seen = await _loadSeen();
     final loaded = <Barangay>[];
 
@@ -100,7 +100,7 @@ class BarangayService {
     barangays.value = List.unmodifiable(_all);
   }
 
-  /// Mark/unmark a barangay as seen and persist.
+  
   Future<void> setSeen(String code, bool seen, {String? note}) async {
     final idx = _all.indexWhere((b) => b.code == code);
     if (idx == -1) return;
@@ -123,7 +123,7 @@ class BarangayService {
     await _saveSeen(seenMap);
   }
 
-  /// Update note for a seen barangay.
+  
   Future<void> setNote(String code, String note) async {
     final idx = _all.indexWhere((b) => b.code == code);
     if (idx == -1) return;
@@ -139,15 +139,15 @@ class BarangayService {
     }
   }
 
-  /// All barangays currently intersected by [route].
+  
   List<Barangay> intersectedBy(RoutePlan route) {
     return _all.where((b) => route.passesThrough(b)).toList();
   }
 
-  /// All seen barangays.
+  
   List<Barangay> get seenList => _all.where((b) => b.seen).toList();
 
-  // ---------- persistence ----------
+  
 
   Future<String> _localPath() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -171,7 +171,7 @@ class BarangayService {
   }
 }
 
-/// One parsed GeoJSON feature, held between the two passes of [load].
+
 class _Row {
   final dynamic props;
   final String city;

@@ -5,14 +5,14 @@ class CurvedNavBar extends StatelessWidget {
       : assert(left.length == 2),
         assert(right.length == 2);
 
-  /// Exactly two widgets, laid out left of the center button.
+  
   final List<Widget> left;
 
-  /// Exactly two widgets, laid out right of the center button.
-  /// A slot can hold a hidden [NavBarButton] to reserve its space.
+  
+  
   final List<Widget> right;
 
-  /// Width reserved in the middle: button (56) + notch margins on both sides.
+  
   static const double _centerGap = 76;
 
   @override
@@ -34,7 +34,7 @@ class CurvedNavBar extends StatelessWidget {
   }
 }
 
-/// One icon + label button for [CurvedNavBar].
+
 class NavBarButton extends StatelessWidget {
   const NavBarButton({
     super.key,
@@ -52,8 +52,8 @@ class NavBarButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// When false the button is invisible and untappable but still takes up
-  /// its slot, so the other buttons do not move. Changing it animates.
+  
+  
   final bool visible;
 
   @override
@@ -100,7 +100,7 @@ class NavBarButton extends StatelessWidget {
   }
 }
 
-/// The raised round button that sits in the curve of [CurvedNavBar].
+
 class NavBarCenterButton extends StatelessWidget {
   const NavBarCenterButton({
     super.key,

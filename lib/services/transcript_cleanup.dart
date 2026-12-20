@@ -1,19 +1,19 @@
-/// Cleans up a raw speech-to-text transcript before it is logged or parsed.
-///
-/// whisper-tiny is an open-vocabulary model, so a short, code-shaped
-/// utterance can occasionally send it into a repetition loop. With the
-/// latency pass deliberately disabling temperature fallback, that loop is
-/// returned as-is and fills Admin > Voice Recognition with the same phrase
-/// over and over. Collapsing consecutive repeated phrases keeps the log
-/// readable and gives the command parser one clean copy to work with.
+
+
+
+
+
+
+
+
 library;
 
-/// Collapses a phrase that repeats consecutively at least [minRepeats] times.
-///
-/// A "phrase" is between 1 and [maxPhraseWords] words. Matching is
-/// case-insensitive, but the first occurrence is preserved verbatim.
-/// Repeated single words are only collapsed at three or more, so a genuine
-/// "zero zero four" (two zeros) is left alone.
+
+
+
+
+
+
 String collapseRepeatedPhrases(
   String input, {
   int maxPhraseWords = 6,

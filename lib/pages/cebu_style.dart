@@ -1,16 +1,16 @@
-/// A trimmed, light OpenMapTiles-style MapLibre style for cebu_city.mbtiles.
-///
-/// Layer names match the `vector_layers` listed in the MBTiles metadata
-/// (water, landcover, landuse, park, transportation, building, place, ...).
-/// No icons are used, so no sprite files are needed. Text uses the glyph
-/// folders NotoSansRegular / NotoSansMedium / NotoSansItalic.
-///
-/// The paint settings favour render speed over edge softness on the broad,
-/// flat fills (`fill-antialias: false`) and skip the per-glyph halo blur: both
-/// cost a second geometry/shader pass every frame and are invisible at the
-/// scale those layers are drawn.
-///
-/// NOTE: MapLibre zoom = flutter_map zoom - 1 (512px vs 256px tiles).
+
+
+
+
+
+
+
+
+
+
+
+
+
 library;
 
 const String _src = 'openmaptiles';
@@ -19,7 +19,7 @@ const String _fontRegular = 'NotoSansRegular';
 const String _fontMedium = 'NotoSansMedium';
 const String _fontItalic = 'NotoSansItalic';
 
-// ---- Small expression helpers ----------------------------------------------
+
 
 List<Object> _exp(List<num> stops, {double base = 1.4}) =>
     ['interpolate', ['exponential', base], ['zoom'], ...stops];
@@ -33,7 +33,7 @@ List<Object> _classIn(List<String> classes) =>
 const List<Object> _isLine = ['==', ['geometry-type'], 'LineString'];
 const List<Object> _notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
 
-/// Prefer the Latin transliteration when a name is in another script.
+
 const List<Object> _nameExpr = [
   'coalesce',
   ['get', 'name:latin'],
@@ -105,15 +105,15 @@ Map<String, dynamic> _placeLabel({
   };
 }
 
-/// Builds the style as a JSON-encodable map.
-///
-/// [mbtilesPath] and [glyphsDir] are absolute paths on the device.
+
+
+
 Map<String, dynamic> buildCebuLightStyle({
   required String mbtilesPath,
   required String glyphsDir,
 }) {
   final layers = <Map<String, dynamic>>[
-    // ---- Ground -------------------------------------------------------------
+    
     {
       'id': 'background',
       'type': 'background',
@@ -171,7 +171,7 @@ Map<String, dynamic> buildCebuLightStyle({
       },
     },
 
-    // ---- Water ----------------------------------------------------------------
+    
     {
       'id': 'water',
       'type': 'fill',
@@ -192,7 +192,7 @@ Map<String, dynamic> buildCebuLightStyle({
       },
     },
 
-    // ---- Airport ----------------------------------------------------------------
+    
     {
       'id': 'aeroway_area',
       'type': 'fill',
@@ -214,7 +214,7 @@ Map<String, dynamic> buildCebuLightStyle({
       },
     },
 
-    // ---- Buildings ----------------------------------------------------------
+    
     {
       'id': 'building',
       'type': 'fill',
@@ -227,7 +227,7 @@ Map<String, dynamic> buildCebuLightStyle({
       },
     },
 
-    // ---- Roads (drawn small to large so big roads overlap small ones) -------
+    
     _road(
       id: 'road_path',
       classes: ['path', 'track', 'pedestrian'],
@@ -293,7 +293,7 @@ Map<String, dynamic> buildCebuLightStyle({
       minzoom: 6,
     ),
 
-    // ---- Labels ---------------------------------------------------------------
+    
     {
       'id': 'label_road',
       'type': 'symbol',
@@ -380,12 +380,12 @@ Map<String, dynamic> buildCebuLightStyle({
     'sources': {
       _src: {
         'type': 'vector',
-        // Three slashes: the scheme, then the absolute path (which starts
-        // with a slash).
+        
+        
         'url': 'mbtiles://$mbtilesPath',
-        // The extract stops at z14. Declaring it on the source makes MapLibre
-        // overzoom the deepest tiles above z14 instead of asking for z15+ tile
-        // coordinates the MBTiles does not contain (each is a failed read).
+        
+        
+        
         'maxzoom': 14,
         'attribution': '© MapTiler © OpenStreetMap contributors',
       },

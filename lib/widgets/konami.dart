@@ -2,9 +2,9 @@ import 'dart:math' show sin;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Tracks Konami-code progress across the app.
-/// Arrows come from the Profile D-pad, B/A from Home/Profile tab
-/// switches, Start from the D-pad center button.
+
+
+
 class KonamiController extends ChangeNotifier {
   static const List<String> sequence = [
     'up',
@@ -22,11 +22,11 @@ class KonamiController extends ChangeNotifier {
 
   final List<String> _inputs = [];
 
-  /// Feed one input. Only the trailing inputs matter, so random
-  /// tapping can never complete the code by accident.
+  
+  
   void add(String input) {
-    // Double-taps on B/A/Start collapse into one. (The arrows
-    // legitimately repeat, so only B/A/Start are deduped.)
+    
+    
     if (_inputs.isNotEmpty &&
         _inputs.last == input &&
         (input == 'b' || input == 'a' || input == 'start')) {
@@ -50,7 +50,7 @@ class KonamiController extends ChangeNotifier {
   void reset() => _inputs.clear();
 }
 
-/// Slow lurching rise with no overshoot, so the PageView stays stable.
+
 class ZombieLurch extends Curve {
   const ZombieLurch();
 

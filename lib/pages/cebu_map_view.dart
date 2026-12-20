@@ -49,6 +49,7 @@ class CebuMapView extends StatefulWidget {
     this.throttleCamera,
     required this.styleLayerIds,
     this.labelLayerIds = const <String>[],
+    this.initialCamera,
   });
 
   /// Absolute path of the generated style.json.
@@ -91,6 +92,8 @@ class CebuMapView extends StatefulWidget {
 
   /// IDs of all vector style layers from the style JSON, used to toggle the whole map.
   final List<String> styleLayerIds;
+
+  final ml.CameraPosition? initialCamera;
 
   /// IDs of only the style's `symbol` layers (place, road and water text).
   final List<String> labelLayerIds;
@@ -563,7 +566,7 @@ class _CebuMapViewState extends State<CebuMapView> {
         ml.MapLibreMap(
           styleString: widget.stylePath,
           // MapLibre zoom is one lower than flutter_map's: 10 here == 11 there.
-          initialCameraPosition: ml.CameraPosition(
+          initialCameraPosition: widget.initialCamera ?? ml.CameraPosition(
             target: ml.LatLng(kCebuHome.latitude, kCebuHome.longitude),
             zoom: 10,
           ),

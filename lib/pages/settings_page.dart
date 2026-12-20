@@ -7,12 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/assistant_service.dart';
 import '../services/wake_word_service.dart';
 
-/// Settings page, opened from the burger menu dropdown on Home.
-///
-/// Holds the Accessibility section with the SeeRuta Assistant toggle, which
-/// shows the mic button on Home. Turning the toggle on speaks a confirmation
-/// through the speaker (audio-first for blind users); the choice is persisted
-/// with shared_preferences so it survives restarts.
+
+
+
+
+
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -60,8 +60,8 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  /// Lazily builds the TTS engine used for toggle confirmations, mirroring
-  /// the Assistant's voice settings.
+  
+  
   Future<FlutterTts?> _ensureTts() async {
     if (_tts != null) return _tts;
     try {
@@ -70,7 +70,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await tts.setSpeechRate(AssistantService.speechRate);
       _tts = tts;
     } catch (_) {
-      _tts = null; // TTS unavailable: the SnackBar still confirms.
+      _tts = null; 
     }
     return _tts;
   }
@@ -96,7 +96,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         );
     }
-    // Audio-first: confirm out loud so blind users know the toggle took.
+    
     final tts = await _ensureTts();
     await tts?.speak(
       value ? 'SeeRuta Assistant enabled' : 'SeeRuta Assistant disabled',

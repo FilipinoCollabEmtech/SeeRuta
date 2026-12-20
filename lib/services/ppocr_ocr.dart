@@ -5,30 +5,30 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
-/// One recognition result from the PP-OCR model.
+
 class PpOcrReading {
   const PpOcrReading(this.text, this.confidence);
 
   final String text;
 
-  /// Mean character probability (0..1).
+  
   final double confidence;
 
   @override
   String toString() => '$text (${(confidence * 100).round()}%)';
 }
 
-/// On-device PP-OCRv6 recognizer (PaddleOCR, ONNX).
-///
-/// The scanner hands this a single upright crop of the reticle, so only the
-/// recognition half runs — no DB detector, no box post-processing. The reticle
-/// *is* the detector, which is what keeps a recognizer this small viable.
-///
-/// The shipped graph is PaddleOCR's official `PP-OCRv6_small_rec` with the
-/// classifier head pruned from 18,710 classes to the 64 that matter here
-/// (`blank`, `0-9`, `A-Z`, `a-z`, space). That drops ~8 MB of weights, makes the
-/// per-frame decode 300× smaller, and — most usefully — makes the model
-/// incapable of emitting punctuation or CJK into a route code.
+
+
+
+
+
+
+
+
+
+
+
 class PpOcrRecognizer {
   PpOcrRecognizer({
     this.modelAsset = 'assets/models/ppocr_v6_small_rec.onnx',
@@ -50,14 +50,14 @@ class PpOcrRecognizer {
 
   bool get isLoaded => _session != null;
 
-  /// Model input size, for display.
+  
   String get inputDescription => '$_inW×$_inH';
 
   Future<void> ensureLoaded() {
     if (_session != null) return Future<void>.value();
-    // A hung or failed load must not be cached forever: without the reset, one
-    // bad attempt disables the engine until the app is restarted, which is
-    // exactly what "stuck on Loading" looked like from the outside.
+    
+    
+    
     return _loading ??= _load()
         .timeout(const Duration(seconds: 45))
         .catchError((Object e) {
@@ -89,7 +89,7 @@ class PpOcrRecognizer {
     if (session.outputNames.isNotEmpty) _outputName = session.outputNames.first;
   }
 
-  /// Recognizes the text in [rgb] (tightly packed RGB888, [width] × [height]).
+  
   Future<PpOcrReading?> recognize(Uint8List rgb, int width, int height) async {
     await ensureLoaded();
     final session = _session;
@@ -110,13 +110,13 @@ class PpOcrRecognizer {
     }
   }
 
-  /// PaddleOCR's `RecResizeImg`: scale to 48 px tall keeping the aspect ratio,
-  /// normalize to [-1, 1], then zero-pad to the model width.
-  ///
-  /// Two details are easy to get wrong and both were verified against the
-  /// reference implementation: channels are **BGR** (PaddleOCR decodes with
-  /// cv2), and padding happens *after* normalization, so the pad value is 0.0
-  /// — mid-grey — not -1 (black).
+  
+  
+  
+  
+  
+  
+  
   ({Float32List tensor, int tensorWidth}) _buildTensor(
     Uint8List rgb,
     int w,
@@ -125,7 +125,7 @@ class PpOcrRecognizer {
     final ratio = w / h;
     final resizedW = (ratio * _inH).ceil().clamp(8, _inW);
     final plane = _inW * _inH;
-    final out = Float32List(3 * plane); // zero-filled: the padding value.
+    final out = Float32List(3 * plane); 
 
     int at(int x, int y) => (y * w + x) * 3;
 
@@ -161,7 +161,7 @@ class PpOcrRecognizer {
             rgb[i11 + 2] * w11;
 
         final di = py * _inW + px;
-        // BGR order, then (x / 255 - 0.5) / 0.5.
+        
         out[di] = (b / 255 - 0.5) / 0.5;
         out[plane + di] = (g / 255 - 0.5) / 0.5;
         out[2 * plane + di] = (r / 255 - 0.5) / 0.5;
@@ -170,10 +170,10 @@ class PpOcrRecognizer {
     return (tensor: out, tensorWidth: _inW);
   }
 
-  /// CTC greedy decode: argmax per step, drop repeats and blanks.
-  ///
-  /// The pruned graph emits `[1, T, C]` with C = `_vocab.length`, blank at
-  /// index 0, and softmax already applied.
+  
+  
+  
+  
   PpOcrReading? _decode(List flat, List<int> shape) {
     final classes = _vocab.length;
     if (shape.isEmpty || classes == 0) return null;
@@ -213,8 +213,8 @@ class PpOcrRecognizer {
         if (v > maxV) maxV = v;
         sum += v;
       }
-      // The exported graph applies softmax, so `bestV` is already the
-      // probability; fall back to computing it if a future export does not.
+      
+      
       final prob = (sum - 1).abs() < 0.05
           ? bestV
           : (() {

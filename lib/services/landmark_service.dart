@@ -4,18 +4,18 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/landmark.dart';
 
-/// Loads Cebu City landmarks from `assets/data/landmarks.csv`.
-///
-/// The CSV has a header row and columns:
-///   name,lat,lng,category,code,barangay,address
-///
-/// Fields may contain commas inside quoted values (e.g. "Plaza Sugbo, Cebu
-/// City, Cebu, Philippines").  Only `name`, `lat` and `lng` are required;
-/// the rest default to empty strings.  Rows that cannot be parsed are skipped.
-///
-/// If the asset is missing (e.g. the researcher has not added the data file
-/// yet) [load] returns an empty list instead of throwing, so the rest of the
-/// app keeps working.
+
+
+
+
+
+
+
+
+
+
+
+
 class LandmarkService {
   static const _asset = 'assets/data/landmarks.csv';
 
@@ -25,7 +25,7 @@ class LandmarkService {
 
   ValueNotifier<List<Landmark>> landmarks = ValueNotifier<List<Landmark>>([]);
 
-  /// Parse the bundled CSV.  Safe to call when the asset is absent.
+  
   Future<void> load() async {
     _all.clear();
     try {
@@ -49,12 +49,12 @@ class LandmarkService {
         ));
       }
     } catch (_) {
-      // Asset missing or unreadable — leave the list empty.
+      
     }
     landmarks.value = List.unmodifiable(_all);
   }
 
-  /// Very small CSV parser that handles quoted fields containing commas.
+  
   static List<String> _parseCsv(String raw) {
     final lines = <String>[];
     final buffer = StringBuffer();
@@ -68,13 +68,13 @@ class LandmarkService {
         lines.add(buffer.toString());
         buffer.clear();
       } else if (ch == '\r') {
-        // skip CR
+        
       } else {
         buffer.write(ch);
       }
     }
     if (buffer.isNotEmpty) lines.add(buffer.toString());
-    // Drop the header row.
+    
     if (lines.isNotEmpty) lines.removeAt(0);
     return lines;
   }

@@ -5,9 +5,9 @@ import 'package:flutter_map/flutter_map.dart';
 
 import 'location_service.dart';
 
-/// Drop this into FlutterMap's `children`, after the TileLayer.
-/// It redraws itself whenever [service] changes and draws nothing
-/// while there is no position.
+
+
+
 class UserLocationLayer extends StatelessWidget {
   const UserLocationLayer({super.key, required this.service});
 
@@ -34,7 +34,7 @@ class UserLocationLayer extends StatelessWidget {
                   circles: [
                     CircleMarker(
                       point: position,
-                      radius: accuracy, // meters
+                      radius: accuracy, 
                       useRadiusInMeter: true,
                       color: Colors.blue.withValues(alpha: 0.15),
                       borderColor: Colors.blue.withValues(alpha: 0.4),
@@ -60,8 +60,8 @@ class UserLocationLayer extends StatelessWidget {
   }
 }
 
-/// Blue dot with a translucent "flashlight" cone showing which way the
-/// user is facing. The cone is hidden until a heading is known.
+
+
 class _LocationMarker extends StatelessWidget {
   const _LocationMarker({required this.heading});
 
@@ -105,7 +105,7 @@ class _ConePainter extends CustomPainter {
     final radius = size.width / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
-    const sweep = math.pi / 3; // 60 degree wide beam, pointing up (north)
+    const sweep = math.pi / 3; 
 
     final paint = Paint()
       ..shader = RadialGradient(

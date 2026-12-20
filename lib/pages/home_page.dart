@@ -39,11 +39,14 @@ class HomePage extends StatefulWidget {
     required this.rebuildStyleKey,
     required this.locateRequest,
     required this.routes,
+    required this.homeActive,
   });
 
   /// When true, a small zoom/center readout shows in the top right.
   final ValueListenable<bool> showZoomInfo;
   final RouteState routes;
+
+  final ValueListenable<bool> homeActive;
 
   /// Sink for live debug telemetry (shown on the Admin page).
   final ValueNotifier<Map<String, String>> debugStats;
