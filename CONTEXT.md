@@ -1,6 +1,9 @@
 # Project Context: flutter-widget-catalog / SeeRuta offline vector map
 
-Last updated: 2026-12-04 (Admin > Map motion debug: one "Snappy map mode"
+Last updated: 2026-12-20 (STT evaluation plan: recording script + Easy Voice
+Recorder settings for the user's own voice clips, and the limits of the
+user-provided Ryzen 3 3200G / 16 GB evaluation machine; no app code changed.
+See the last section). Before that, 2026-12-04: Admin > Map motion debug: one "Snappy map mode"
 switch for panning (no boundary feather, no labels, camera publishes at
 10 Hz) plus a 10-second pan test that reports native camera moves against
 Flutter overlay rebuilds, so a zoom-10 swipe that stutters can be blamed on
@@ -1897,3 +1900,189 @@ Supersedes the "pages are never rebuilt" bullet above.
   swipe still stutters, the cost is native (try Snappy map mode, then the
   existing Vector tiles / User location toggles); if Flutter rebuilds/s is far
   below camera updates/s, the Dart overlays are the limit (throttle helps).
+
+## STT evaluation plan: voice recording set + offline evaluation machine (2026-12-20)
+
+- **Status: planning only; no app code changed.** The goal is to answer "is
+  anything better than bundled Whisper tiny for English + Cebuano in noisy
+  areas while staying lightweight?" with the user's own voice before changing
+  the model.
+- **Evaluation machine (user-provided; not the Linux laptop):**
+  - AMD Ryzen 3 3200G (4 cores / 4 threads, integrated Vega 8) and 16 GB DDR4,
+    no CUDA GPU.
+  - Enough for CPU inference on 2–8 s clips — `whisper.cpp`/`whisper_ggml`
+    (tiny; base slower), Moonshine tiny via ONNX Runtime, VAD/DSP/prompt
+    experiments — and for WER + command-success scoring.
+  - **Not** practical for fine-tuning Whisper tiny on CPU (no CUDA; likely
+    hours to days). If the evaluation justifies fine-tuning, it needs a free
+    GPU/cloud (Colab or similar) or a postponed phase; do not assume local
+    training.
+  - Local Android builds remain forbidden (existing hard rule); phone
+    `decodeMs`/RSS/thermal validation still needs a real device and CI APK.
+- **Models to compare on the same clips** (verify real files, not benchmark
+  claims; see the assistant design section for earlier reasoning):
+  - current: `whisper_ggml` + `assets/models/whisper/ggml-tiny-q5_1.bin`
+    (31 MB, multilingual, decoded with `lang: 'en'`);
+  - drop-in: `ggml-base-q5_1.bin` (~57 MB, same engine/pipeline) — the
+    likely accuracy/size sweet spot if low-end latency allows;
+  - accuracy ceiling only: Whisper small / large-v3-turbo (not deployable on
+    budget phones; for error analysis and relative WER);
+  - English-only challengers: Moonshine Tiny Streaming (~43 MB quantized
+    ONNX, better clean English, **no Cebuano**, no prompt biasing) and, if
+    useful, streaming Zipformer/Vosk — expect Cebuano losses;
+  - Cebuano-capable references if size is ignored: Omnilingual ASR / MMS
+    (ceiling check only, not APK candidates);
+  - possible deployable outcome: fine-tuned tiny (same 31 MB and speed) if
+    the recordings justify the GPU phase.
+- **Metrics:** WER/CER by language and environment; parser command-success
+  rate (intent + exact route code) by language/environment; false accepts on
+  negatives; relative decode time on the same machine (not phone latency).
+  Public leaderboard WER (clean read English) is not a substitute; earlier
+  discussion: at ~31 MB nothing clearly beats Whisper tiny for English +
+  Cebuano, Moonshine is English-only, base costs size/latency, Whisper small/
+  large break the 8-second budget.
+
+### Recording protocol (user's voice, Easy Voice Recorder)
+
+The user's phone default recorder has no WAV; **Easy Voice Recorder**
+(Digipom, Google Play) is acceptable and supports high-quality PCM/WAV or
+MP4/AAC in the free version (Pro adds more formats). Settings:
+
+- **Sound quality:** High.
+- **Main use:** "Music and raw sound" when available (least speech
+  processing); otherwise "Voice notes".
+- **Format:** WAV/PCM if offered; otherwise MP4/M4A (AAC) at high quality.
+  Avoid AMR/3GP and low-bitrate MP3. High-bitrate AAC is fine — the clips
+  will be converted with `ffmpeg`.
+- **Turn off:** noise reduction, voice enhancement, skip silence, equalizer/
+  filters. Set any **Boost volume** slider to **0**.
+- **Microphone:** Main (phone mic). **Do not use Bluetooth** (the app notes
+  Bluetooth is 8 kHz mono only).
+- Record a 10 s test clip and listen for distortion/pumping before starting.
+
+Recording rules:
+
+- Use the target Android phone, held at normal talking distance (~15–20 cm),
+  normal voice; in noise speak naturally (do not force a shout).
+- Two folders: `quiet/` (no fan/TV/music) and `noisy/` (roadside, market,
+  jeepney or loud fan/street). Record the **same numbered prompts** in both.
+- Start each folder with 20–30 s of background only, no speech:
+  `ambience.wav` (or `.m4a`). Used for SNR and noise-mixing experiments.
+- One prompt per clip, ~0.5 s silence at start and end; name `01.wav` …
+  `50.wav`; re-take as `01b.ext`. Keep originals — no trimming, normalizing
+  or merging in the recorder app.
+- If one long file per environment is easier: leave ~2 s silence between
+  prompts and report the order; it can be split later.
+- Bonus if time allows: a third environment (jeepney/vehicle); a soft-voice
+  mini set in `quiet/` for prompts 1, 17, 26, 28, 36 (`soft_01`, etc.);
+  2–3 free-form commands in the user's own words with intended meaning.
+- Privacy: keep files local; no bystander private conversations; consent for
+  any other speaker recorded.
+- **Caveat:** Easy Voice Recorder's audio source may not match SeeRuta's
+  `AndroidAudioSource.voiceRecognition`. These clips are for model/parser
+  comparison; real latency, dropped chunks and mic behavior still need an
+  in-app/on-device check.
+
+### Recording script (50 prompts; record in `quiet/` and `noisy/`)
+
+"Intended result" is what the user means, not a guarantee that today's parser
+handles it — 49 and 50 are deliberately natural variants that may fail now.
+
+**A. English route codes (1–12)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 1 | Code zero four L. | 04L |
+| 2 | Code twenty-four G. | 24G |
+| 3 | Code sixty-two A. | 62A |
+| 4 | Code thirteen B. | 13B |
+| 5 | Code zero one K. | 01K |
+| 6 | Code zero nine C. | 09C |
+| 7 | Code twelve L. | 12L |
+| 8 | Code twenty-four. | 24 |
+| 9 | Code twenty-six. | 26 |
+| 10 | Code twenty-two I. | 22I |
+| 11 | Route zero three Q. | 03Q |
+| 12 | Jeepney twenty-one B. | 21B |
+
+**B. Cebuano / mixed route phrases (13–16)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 13 | Kodigo zero four L. | 04L |
+| 14 | Ruta twenty-four G. | 24G |
+| 15 | Dyip sixty-two B. | 62B |
+| 16 | Code four L. | 04L (no "zero") |
+
+**C. English commands (17–25)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 17 | Where am I? | whereAmI |
+| 18 | Where am I right now? | whereAmI |
+| 19 | Nearest route. | nearest |
+| 20 | How much is the fare? | fare |
+| 21 | How much is the fare to zero four L? | fare 04L |
+| 22 | Scan the sign. | scan |
+| 23 | Repeat that. | repeat |
+| 24 | Help. | help |
+| 25 | Stop. | stop |
+
+**D. Cebuano commands (26–35)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 26 | Asa ko? | whereAmI |
+| 27 | Hain ko? | whereAmI |
+| 28 | Pila ang pamasahe? | fare |
+| 29 | Pila ang plite? | fare |
+| 30 | Pila ang pamasahe sa zero four L? | fare 04L |
+| 31 | Unsa ang pinakaduol nga ruta? | nearest |
+| 32 | Tabang. | help |
+| 33 | Usab. | repeat |
+| 34 | Hunong. | stop |
+| 35 | Iskan ang karatula. | scan |
+
+**E. Should be ignored (36–42)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 36 | Suspicious. | ignored |
+| 37 | That looks suspicious. | ignored |
+| 38 | What time is it? | ignored |
+| 39 | Salamat kaayo. | ignored |
+| 40 | Unsa ni? | ignored |
+| 41 | Tagpila ang saging? | ignored |
+| 42 | Marcus, asa ka? | ignored |
+
+**F. Natural, mixed and disfluent (43–50)**
+
+| # | Say this | Intended result |
+|---|---|---|
+| 43 | SeeRuta, code zero four L. | 04L (wake prefix) |
+| 44 | See Ruta, asa ko? | whereAmI |
+| 45 | Pila ang fare sa twenty-four G? | fare 24G |
+| 46 | Scan ang sign. | scan |
+| 47 | Uh, code zero four L. | 04L (filler) |
+| 48 | Code… twenty-four G. | 24G (pause) |
+| 49 | Asa man ko? | whereAmI (natural variant) |
+| 50 | Pila man ang plite? | fare (natural variant) |
+
+**Minimum version if short on time:** sections A, C, D and E in `quiet/`
+(lines 1–12, 17–42), plus lines 1, 17, 26, 28 and 36 in `noisy/`.
+
+### After the recordings arrive
+
+1. Convert copies to 16 kHz mono PCM16 WAV with `ffmpeg`; keep originals;
+   compute durations/SNR and sanity-check labels against the 50-prompt list.
+2. Run every shortlisted model on identical clips; report WER/CER and parser
+   command-success rate per language/environment, plus false accepts on 36–42.
+3. Inspect errors: route-code digit/letter confusions, Cebuano word splits
+   (e.g. "asa man ko"), noise losses; test parser tolerance and decoder prompt
+   changes; test VAD/front-end options on the same clips.
+4. Decide: stay on tiny; promote `ggml-base-q5_1.bin` if the accuracy gain
+   justifies size/latency; schedule a GPU/cloud fine-tune of tiny if Cebuano/
+   noise errors dominate; do parser/front-end fixes regardless.
+5. Validate the chosen model on a real phone: p95 `decodeMs` ≤ ~8 s, no OOM
+   on low-RAM devices, microphone-source behavior, then hand off to the user
+   for commit/push and CI APK build.
