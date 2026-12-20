@@ -182,6 +182,9 @@ class _ResearcherPageState extends State<ResearcherPage> {
     );
     _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
       (pos) {
+        if (pos.isMocked) return;
+        if (DateTime.now().difference(pos.timestamp) > const Duration(seconds: 30)) return;
+        if (pos.hasAccuracy && pos.accuracy > 100) return;
         final pt = LatLng(pos.latitude, pos.longitude);
         final previous = _lastFix;
         if (previous != null) _cumulativeDistanceM += _haversine(previous, pt);

@@ -47,10 +47,18 @@ class LocationService extends ChangeNotifier {
   StreamSubscription<CompassEvent>? _compassSub;
   Timer? _slowTimer;
 
+  static const _fixTtl = Duration(seconds: 30);
+  DateTime? _fixAt;
+
   LocationStatus get status => _status;
 
   
-  LatLng? get position => _position;
+  LatLng? get position {
+    final at = _fixAt;
+    if (_position == null || at == null) return null;
+    if (DateTime.now().difference(at) > _fixTtl) return null;
+    return _position;
+  }
 
   
   double? get accuracyMeters => _accuracyMeters;
@@ -213,6 +221,7 @@ class LocationService extends ChangeNotifier {
   void disable() {
     _stopStreams();
     _position = null;
+    _fixAt = null;
     _accuracyMeters = null;
     _heading = null;
     _approximate = false;
@@ -225,15 +234,23 @@ class LocationService extends ChangeNotifier {
 
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
 
+  bool isValidFix(Position p) {
+    if (p.isMocked) return false;
+    if (DateTime.now().difference(p.timestamp) > _fixTtl) return false;
+    return true;
+  }
+
   void _applyPosition(Position p) {
+    if (!isValidFix(p)) return;
     _position = LatLng(p.latitude, p.longitude);
-    _accuracyMeters = p.accuracy;
+    _accuracyMeters = p.hasAccuracy ? p.accuracy : null;
+    _fixAt = DateTime.now();
     _searchingSlow = false;
     _slowTimer?.cancel();
     _slowTimer = null;
 
     
-    if (!_hasCompass && p.speed > 1 && p.heading >= 0) {
+    if (!_hasCompass && p.hasHeading && p.speed > 1 && p.heading >= 0) {
       _applyHeading(p.heading);
     }
     notifyListeners();
